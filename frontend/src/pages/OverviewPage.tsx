@@ -17,6 +17,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -130,12 +131,17 @@ export const OverviewPage: React.FC = () => {
           <h3 className="text-sm font-bold text-white mb-4">Custody Transfers by Organisation</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stats.transfers_by_org}>
+              <BarChart data={stats.transfers_by_org} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                <XAxis dataKey="organisation" tick={{ fontSize: 10, fill: '#94A3B8' }} interval={0} angle={10} textAnchor="end" height={45} />
+                <XAxis
+                  dataKey="organisation"
+                  tick={{ fontSize: 11, fill: '#94A3B8' }}
+                  interval={0}
+                  tickFormatter={(val: string) => val.split(' ').slice(0, 2).join(' ')}
+                />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94A3B8' }} />
                 <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', color: '#F8FAFC' }} />
-                <Bar dataKey="transfers" fill="#14B8A6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="transfers" fill="#14B8A6" radius={[4, 4, 0, 0]} maxBarSize={56} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -151,15 +157,17 @@ export const OverviewPage: React.FC = () => {
                   dataKey="count"
                   nameKey="category"
                   cx="50%"
-                  cy="50%"
-                  outerRadius={70}
-                  label={(entry) => entry.category}
+                  cy="45%"
+                  innerRadius={38}
+                  outerRadius={66}
+                  paddingAngle={3}
                 >
                   {stats.alerts_by_category.map((_, idx) => (
                     <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', color: '#F8FAFC' }} />
+                <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
