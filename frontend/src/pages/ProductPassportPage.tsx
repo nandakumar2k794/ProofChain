@@ -42,12 +42,20 @@ export const ProductPassportPage: React.FC = () => {
   }
 
   if (error || !product) {
-    return (
+    const custodyHistory = product.custody_history ?? [];
+  const scanHistory = product.scan_history ?? [];
+  const productAlerts = product.alerts ?? [];
+
+  return (
       <div className="p-6 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
         {error || 'Product not found.'}
       </div>
     );
   }
+
+  const custodyHistory = product.custody_history ?? [];
+  const scanHistory = product.scan_history ?? [];
+  const productAlerts = product.alerts ?? [];
 
   return (
     <div className="space-y-6">
@@ -149,7 +157,7 @@ export const ProductPassportPage: React.FC = () => {
 
       {/* Interactive Supply-Chain Journey */}
       <SupplyChainJourney
-        history={product.custody_history}
+        history={custodyHistory}
         organisations={orgs}
         currentCustodianRole={product.current_custodian_role}
       />
@@ -159,13 +167,13 @@ export const ProductPassportPage: React.FC = () => {
         <div className="bg-slate-900/75 border border-slate-800 rounded-xl p-5">
           <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
             <ScanLine className="w-4 h-4 text-cyan-400" />
-            Verification &amp; Scan History ({product.scan_history.length})
+            Verification &amp; Scan History ({scanHistory.length})
           </h3>
-          {product.scan_history.length === 0 ? (
+          {scanHistory.length === 0 ? (
             <div className="text-xs text-slate-500 py-6 text-center">No verification scans recorded yet.</div>
           ) : (
             <div className="space-y-2.5">
-              {product.scan_history.map((s) => (
+              {scanHistory.map((s) => (
                 <div key={s.scan_id} className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-xs">
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-mono text-slate-300">{s.scan_id}</span>
@@ -183,13 +191,13 @@ export const ProductPassportPage: React.FC = () => {
         <div className="bg-slate-900/75 border border-slate-800 rounded-xl p-5">
           <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-400" />
-            Product Security Alerts ({product.alerts.length})
+            Product Security Alerts ({productAlerts.length})
           </h3>
-          {product.alerts.length === 0 ? (
+          {productAlerts.length === 0 ? (
             <div className="text-xs text-slate-500 py-6 text-center">No security alerts for this product.</div>
           ) : (
             <div className="space-y-2.5">
-              {product.alerts.map((a) => (
+              {productAlerts.map((a) => (
                 <div key={a.alert_id} className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-xs">
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-bold text-slate-200">{a.threat_category}</span>
