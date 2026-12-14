@@ -47,11 +47,11 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
     now = datetime.now(timezone.utc)
 
     org_specs = [
-        ("MFG-APEX", "Apex BioPharma Manufacturing", "MANUFACTURER", "Basel, Switzerland"),
-        ("DST-MEDLINE", "MedLine Global Distribution", "DISTRIBUTOR", "Frankfurt, Germany"),
-        ("TRN-COLDCHAIN", "ColdChain Express Logistics", "TRANSPORTER", "Rotterdam, Netherlands"),
-        ("RTL-CITYCARE", "CityCare Pharmacy Group", "RETAILER", "London, United Kingdom"),
-        ("ADM-PROOFCHAIN", "ProofChain Security Operations", "ADMIN", "Security Operations Center"),
+        ("MFG-BHARATBIO", "BharatBio Pharma Manufacturing", "MANUFACTURER", "Hyderabad, Telangana"),
+        ("DST-AAROGYA", "Aarogya MedLine Distribution", "DISTRIBUTOR", "Mumbai, Maharashtra"),
+        ("TRN-BLUEDART", "BlueDart ColdChain Logistics", "TRANSPORTER", "Bengaluru, Karnataka"),
+        ("RTL-APOLLO", "Apollo CityCare Pharmacy", "RETAILER", "New Delhi, Delhi"),
+        ("ADM-PROOFCHAIN", "ProofChain India SecOps", "ADMIN", "Chennai, Tamil Nadu"),
     ]
 
     orgs = {}
@@ -83,11 +83,11 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
 
     demo_pw_hash = hash_password("ProofChain@2026")
     user_specs = [
-        ("manufacturer@proofchain.demo", "Dr. Elena Vance", "MANUFACTURER"),
-        ("distributor@proofchain.demo", "Marcus Weber", "DISTRIBUTOR"),
-        ("transporter@proofchain.demo", "Soren Lindqvist", "TRANSPORTER"),
-        ("retailer@proofchain.demo", "Claire Bennett", "RETAILER"),
-        ("admin@proofchain.demo", "Alex Mercer (SecOps)", "ADMIN"),
+        ("manufacturer@proofchain.demo", "Dr. Ananya Rao", "MANUFACTURER"),
+        ("distributor@proofchain.demo", "Vikram Deshmukh", "DISTRIBUTOR"),
+        ("transporter@proofchain.demo", "Karthik Nair", "TRANSPORTER"),
+        ("retailer@proofchain.demo", "Priya Sharma", "RETAILER"),
+        ("admin@proofchain.demo", "Arjun Menon (SecOps)", "ADMIN"),
     ]
     users = {}
     for email, full_name, role in user_specs:
@@ -158,25 +158,48 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
         )
         return p
 
-    # 1. MED-0901: Completed full journey (MFG -> DST -> TRN -> RTL)
+    def add_genesis_event(pid: str, batch: str, days_ago: int) -> str:
+        t0 = now - timedelta(days=days_ago)
+        ev0_id = f"EVT-{uuid.uuid4().hex[:10].upper()}"
+        notes = f"Registered batch {batch} at Genome Valley, Hyderabad"
+        ev0_hash = compute_event_hash(ev0_id, pid, mfg.org_code, "PRODUCT_REGISTERED", t0.isoformat(), "GENESIS", notes)
+        db.add(
+            CustodyEvent(
+                event_id=ev0_id,
+                product_id=pid,
+                actor_org_id=mfg.id,
+                from_org_id=None,
+                to_org_id=mfg.id,
+                event_type="PRODUCT_REGISTERED",
+                location=mfg.location,
+                timestamp=t0,
+                previous_event_hash="GENESIS",
+                event_hash=ev0_hash,
+                signature_b64=sign_payload(mfg.private_key_b64, ev0_hash),
+                notes=notes,
+            )
+        )
+        return ev0_hash
+
+    # 1. MED-0901: Dolo-650 Paracetamol IP (Complete India Journey: Hyderabad -> Mumbai -> Bengaluru -> New Delhi)
     create_seeded_product(
         "MED-0901",
-        "AmoxiShield 500mg Capsules",
-        "BT-2026-01",
-        "Antibiotics",
+        "Dolo-650 Paracetamol IP",
+        "BT-IN-2026-01",
+        "Analgesics",
         "2026-11-01",
         "2028-11-01",
-        "Broad-spectrum beta-lactam antibiotic blister pack (24 capsules).",
+        "CDSCO-compliant antipyretic 650mg tablet strip (15 tabs), Schedule H.",
         "DELIVERED",
         rtl,
         created_offset_days=6,
     )
 
     journey = [
-        (mfg, None, mfg, "PRODUCT_REGISTERED", mfg.location, 6, "Batch BT-2026-01 registered and Ed25519 signed."),
-        (dst, mfg, dst, "CUSTODY_ACCEPTED_DISTRIBUTOR", dst.location, 5, "Received at Frankfurt distribution hub; seal intact."),
-        (trn, dst, trn, "CUSTODY_ACCEPTED_TRANSPORTER", trn.location, 3, "Loaded onto temperature-controlled vehicle (2-8C)."),
-        (rtl, trn, rtl, "CUSTODY_ACCEPTED_RETAILER", rtl.location, 1, "Delivered and verified at CityCare Pharmacy London."),
+        (mfg, None, mfg, "PRODUCT_REGISTERED", mfg.location, 6, "Batch BT-IN-2026-01 registered at Genome Valley, Hyderabad."),
+        (dst, mfg, dst, "CUSTODY_ACCEPTED_DISTRIBUTOR", dst.location, 5, "Received at Bhiwandi Pharma Hub, Mumbai; GST & e-Way bill verified."),
+        (trn, dst, trn, "CUSTODY_ACCEPTED_TRANSPORTER", trn.location, 3, "Dispatched via BlueDart ColdChain Express from Bengaluru hub."),
+        (rtl, trn, rtl, "CUSTODY_ACCEPTED_RETAILER", rtl.location, 1, "Delivered and verified at Apollo CityCare Pharmacy, New Delhi."),
     ]
     prev_hash = "GENESIS"
     for actor, frm, to, ev_type, loc, days_ago, notes in journey:
@@ -227,56 +250,38 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
             )
         prev_hash = ev_hash
 
-    # 2. MED-0902: In-transit at Distributor with pending transfer to Transporter
+    # 2. MED-0902: Covishield ColdVax Vial (At Mumbai Distributor with pending transfer to Bengaluru Transporter)
     create_seeded_product(
         "MED-0902",
-        "CardioStat 20mg Tablets",
-        "BT-2026-02",
-        "Cardiovascular",
+        "Covishield ColdVax Vial",
+        "BT-IN-2026-02",
+        "Vaccines & Biologics",
         "2026-11-15",
         "2028-11-15",
-        "Lipid-lowering statin formulation, tamper-evident carton.",
+        "2-8C cold-chain multi-dose recombinant vaccine vial (5mL).",
         "IN_TRANSIT",
         dst,
         created_offset_days=4,
     )
-    t0 = now - timedelta(days=4)
-    ev0_id = f"EVT-{uuid.uuid4().hex[:10].upper()}"
-    ev0_hash = compute_event_hash(ev0_id, "MED-0902", mfg.org_code, "PRODUCT_REGISTERED", t0.isoformat(), "GENESIS", "Registered batch BT-2026-02")
+    ev0_hash_902 = add_genesis_event("MED-0902", "BT-IN-2026-02", 4)
+    t1_902 = now - timedelta(days=2)
+    ev1_id_902 = f"EVT-{uuid.uuid4().hex[:10].upper()}"
+    ev1_hash_902 = compute_event_hash(ev1_id_902, "MED-0902", dst.org_code, "CUSTODY_ACCEPTED_DISTRIBUTOR", t1_902.isoformat(), ev0_hash_902, "Accepted at Aarogya MedLine Mumbai")
+    ev1_sig_902 = sign_payload(dst.private_key_b64, ev1_hash_902)
     db.add(
         CustodyEvent(
-            event_id=ev0_id,
-            product_id="MED-0902",
-            actor_org_id=mfg.id,
-            from_org_id=None,
-            to_org_id=mfg.id,
-            event_type="PRODUCT_REGISTERED",
-            location=mfg.location,
-            timestamp=t0,
-            previous_event_hash="GENESIS",
-            event_hash=ev0_hash,
-            signature_b64=sign_payload(mfg.private_key_b64, ev0_hash),
-            notes="Registered batch BT-2026-02",
-        )
-    )
-    t1 = now - timedelta(days=2)
-    ev1_id = f"EVT-{uuid.uuid4().hex[:10].upper()}"
-    ev1_hash = compute_event_hash(ev1_id, "MED-0902", dst.org_code, "CUSTODY_ACCEPTED_DISTRIBUTOR", t1.isoformat(), ev0_hash, "Accepted at MedLine Frankfurt")
-    ev1_sig = sign_payload(dst.private_key_b64, ev1_hash)
-    db.add(
-        CustodyEvent(
-            event_id=ev1_id,
+            event_id=ev1_id_902,
             product_id="MED-0902",
             actor_org_id=dst.id,
             from_org_id=mfg.id,
             to_org_id=dst.id,
             event_type="CUSTODY_ACCEPTED_DISTRIBUTOR",
             location=dst.location,
-            timestamp=t1,
-            previous_event_hash=ev0_hash,
-            event_hash=ev1_hash,
-            signature_b64=ev1_sig,
-            notes="Accepted at MedLine Frankfurt",
+            timestamp=t1_902,
+            previous_event_hash=ev0_hash_902,
+            event_hash=ev1_hash_902,
+            signature_b64=ev1_sig_902,
+            notes="Accepted at Aarogya MedLine Mumbai",
         )
     )
     db.add(
@@ -288,14 +293,13 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
             recipient_org_id=dst.id,
             event_type="CUSTODY_TRANSFER",
             status="ACCEPTED",
-            signature_b64=ev1_sig,
-            previous_event_hash=ev0_hash,
-            notes="Manufacturer dispatch to distributor",
-            created_at=t1 - timedelta(hours=3),
-            resolved_at=t1,
+            signature_b64=ev1_sig_902,
+            previous_event_hash=ev0_hash_902,
+            notes="Hyderabad to Mumbai linehaul",
+            created_at=t1_902 - timedelta(hours=3),
+            resolved_at=t1_902,
         )
     )
-    # Pending transfer to Transporter
     db.add(
         CustodyTransfer(
             transfer_id=f"TRF-{uuid.uuid4().hex[:8].upper()}",
@@ -306,62 +310,85 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
             event_type="CUSTODY_TRANSFER",
             status="PENDING",
             signature_b64=sign_payload(dst.private_key_b64, "MED-0902-PENDING"),
-            previous_event_hash=ev1_hash,
-            notes="Awaiting ColdChain Express pickup",
+            previous_event_hash=ev1_hash_902,
+            notes="Awaiting BlueDart ColdChain pickup for Bengaluru",
             created_at=now - timedelta(hours=5),
         )
     )
 
-    # 3. MED-0903: Registered at Manufacturer
+    # 3. MED-0903: AzithroShield 500mg IP (Registered at Hyderabad Manufacturer)
     create_seeded_product(
         "MED-0903",
-        "VaxCold Insulin Pen",
-        "BT-2026-03",
-        "Biologics",
+        "AzithroShield 500mg IP",
+        "BT-IN-2026-03",
+        "Antibiotics",
         "2026-12-01",
-        "2027-12-01",
-        "Cold-chain recombinant insulin pre-filled pen (3mL).",
+        "2028-12-01",
+        "Macrolide antibiotic 500mg film-coated tablets (5-pack).",
+        "REGISTERED",
+        mfg,
+        created_offset_days=2,
+    )
+    add_genesis_event("MED-0903", "BT-IN-2026-03", 2)
+
+    # 4. MED-0904: GlucoCare Insulin Pen 100IU (At Bengaluru Transporter with pending transfer to Delhi Retailer)
+    create_seeded_product(
+        "MED-0904",
+        "GlucoCare Insulin Pen 100IU",
+        "BT-IN-2026-04",
+        "Diabetes Care",
+        "2026-11-20",
+        "2027-11-20",
+        "Pre-filled recombinant human insulin pen 100IU/mL.",
+        "IN_TRANSIT",
+        trn,
+        created_offset_days=3,
+    )
+    ev0_904 = add_genesis_event("MED-0904", "BT-IN-2026-04", 3)
+    t1_904 = now - timedelta(days=2)
+    ev1_id_904 = f"EVT-{uuid.uuid4().hex[:10].upper()}"
+    ev1_hash_904 = compute_event_hash(ev1_id_904, "MED-0904", dst.org_code, "CUSTODY_ACCEPTED_DISTRIBUTOR", t1_904.isoformat(), ev0_904, "Accepted at Mumbai Hub")
+    ev1_sig_904 = sign_payload(dst.private_key_b64, ev1_hash_904)
+    db.add(CustodyEvent(event_id=ev1_id_904, product_id="MED-0904", actor_org_id=dst.id, from_org_id=mfg.id, to_org_id=dst.id, event_type="CUSTODY_ACCEPTED_DISTRIBUTOR", location=dst.location, timestamp=t1_904, previous_event_hash=ev0_904, event_hash=ev1_hash_904, signature_b64=ev1_sig_904, notes="Accepted at Mumbai Hub"))
+    t2_904 = now - timedelta(days=1)
+    ev2_id_904 = f"EVT-{uuid.uuid4().hex[:10].upper()}"
+    ev2_hash_904 = compute_event_hash(ev2_id_904, "MED-0904", trn.org_code, "CUSTODY_ACCEPTED_TRANSPORTER", t2_904.isoformat(), ev1_hash_904, "Loaded on BlueDart ColdChain")
+    ev2_sig_904 = sign_payload(trn.private_key_b64, ev2_hash_904)
+    db.add(CustodyEvent(event_id=ev2_id_904, product_id="MED-0904", actor_org_id=trn.id, from_org_id=dst.id, to_org_id=trn.id, event_type="CUSTODY_ACCEPTED_TRANSPORTER", location=trn.location, timestamp=t2_904, previous_event_hash=ev1_hash_904, event_hash=ev2_hash_904, signature_b64=ev2_sig_904, notes="Loaded on BlueDart ColdChain"))
+    db.add(CustodyTransfer(transfer_id=f"TRF-{uuid.uuid4().hex[:8].upper()}", event_id=f"EVT-{uuid.uuid4().hex[:10].upper()}", product_id="MED-0904", sender_org_id=trn.id, recipient_org_id=rtl.id, event_type="CUSTODY_TRANSFER", status="PENDING", signature_b64=sign_payload(trn.private_key_b64, "MED-0904-PENDING"), previous_event_hash=ev2_hash_904, notes="Out for delivery to Apollo CityCare New Delhi", created_at=now - timedelta(hours=3)))
+
+    # 5. MED-0905: CardioSafe Atorva 20mg IP (Registered at Hyderabad Manufacturer)
+    create_seeded_product(
+        "MED-0905",
+        "CardioSafe Atorva 20mg IP",
+        "BT-IN-2026-05",
+        "Cardiovascular",
+        "2026-12-05",
+        "2028-12-05",
+        "Atorvastatin 20mg IP lipid-lowering tablets.",
         "REGISTERED",
         mfg,
         created_offset_days=1,
     )
-    t2 = now - timedelta(days=1)
-    ev2_id = f"EVT-{uuid.uuid4().hex[:10].upper()}"
-    ev2_hash = compute_event_hash(ev2_id, "MED-0903", mfg.org_code, "PRODUCT_REGISTERED", t2.isoformat(), "GENESIS", "Registered batch BT-2026-03")
-    db.add(
-        CustodyEvent(
-            event_id=ev2_id,
-            product_id="MED-0903",
-            actor_org_id=mfg.id,
-            from_org_id=None,
-            to_org_id=mfg.id,
-            event_type="PRODUCT_REGISTERED",
-            location=mfg.location,
-            timestamp=t2,
-            previous_event_hash="GENESIS",
-            event_hash=ev2_hash,
-            signature_b64=sign_payload(mfg.private_key_b64, ev2_hash),
-            notes="Registered batch BT-2026-03",
-        )
-    )
+    add_genesis_event("MED-0905", "BT-IN-2026-05", 1)
 
-    # Sample Scans
+    # Sample India Scans
     db.add(
         ProductScan(
             scan_id=f"SCN-{uuid.uuid4().hex[:8].upper()}",
             product_id="MED-0901",
             scanned_by_user_id=users["RETAILER"].id,
             scanner_org_id=rtl.id,
-            location="London, United Kingdom",
-            latitude=51.5074,
-            longitude=-0.1278,
+            location="Apollo CityCare, Connaught Place, New Delhi",
+            latitude=28.6139,
+            longitude=77.2090,
             timestamp=now - timedelta(hours=18),
             verification_result="VERIFIED",
             details="VERIFIED: Ed25519 signature valid and custody chain intact.",
         )
     )
 
-    # Sample Security Alerts
+    # Sample India Security Alerts
     db.add(
         SecurityAlert(
             alert_id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
@@ -369,9 +396,10 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
             threat_category="DUPLICATE_SCAN",
             severity="MEDIUM",
             timestamp=now - timedelta(days=2),
-            reason="Routine double-scan at Rotterdam customs checkpoint within 45 seconds.",
+            reason="Routine double-scan at Bengaluru Nelamangala Hub checkpoint within 45 seconds.",
             recommended_action="Confirm single-handler barcode rescan.",
             status="RESOLVED",
+            resolution_note="Verified with BlueDart hub supervisor; handheld scanner double-triggered.",
             resolved_by_user_id=users["ADMIN"].id,
             resolved_at=now - timedelta(days=1, hours=20),
         )
@@ -383,8 +411,8 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
             threat_category="UNKNOWN_PRODUCT",
             severity="HIGH",
             timestamp=now - timedelta(hours=6),
-            reason="Verification attempted for unregistered product ID 'MED-9999' at external pharmacy.",
-            recommended_action="Block item from intake and escalate to counterfeit team.",
+            reason="Verification attempted for unregistered product ID 'MED-9999' at Pune Local Medical Store, Maharashtra.",
+            recommended_action="Block item from intake and escalate to CDSCO counterfeit vigilance team.",
             status="OPEN",
         )
     )
