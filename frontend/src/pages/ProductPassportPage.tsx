@@ -42,11 +42,7 @@ export const ProductPassportPage: React.FC = () => {
   }
 
   if (error || !product) {
-    const custodyHistory = product.custody_history ?? [];
-  const scanHistory = product.scan_history ?? [];
-  const productAlerts = product.alerts ?? [];
-
-  return (
+    return (
       <div className="p-6 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
         {error || 'Product not found.'}
       </div>
