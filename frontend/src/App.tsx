@@ -4,9 +4,11 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { AttackSimulatorPage } from './pages/AttackSimulatorPage';
 import { CustodyTransfersPage } from './pages/CustodyTransfersPage';
+import { DemoModePage } from './pages/DemoModePage';
 import { LoginPage } from './pages/LoginPage';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { ProductPassportPage } from './pages/ProductPassportPage';
 import { ProductRegistryPage } from './pages/ProductRegistryPage';
 import { QRVerificationPage } from './pages/QRVerificationPage';
 import { SecurityCentrePage } from './pages/SecurityCentrePage';
@@ -17,8 +19,8 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-navy-900 text-cyan-400 text-sm">
-        Initializing PROOFCHAIN...
+      <div className="min-h-screen flex items-center justify-center bg-[#060A13] text-cyan-400 text-sm">
+        Initializing PROOFCHAIN Command Centre...
       </div>
     );
   }
@@ -42,11 +44,13 @@ export function App() {
           >
             <Route index element={<OverviewPage />} />
             <Route path="products" element={<ProductRegistryPage />} />
+            <Route path="products/:productId" element={<ProductPassportPage />} />
             <Route path="verify" element={<QRVerificationPage />} />
             <Route path="transfers" element={<CustodyTransfersPage />} />
             <Route path="history" element={<SupplyChainHistoryPage />} />
             <Route path="security" element={<SecurityCentrePage />} />
             <Route path="simulator" element={<AttackSimulatorPage />} />
+            <Route path="demo" element={<DemoModePage />} />
             <Route path="organisations" element={<OrganisationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Send, X } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../hooks/useAuth';
@@ -76,56 +77,55 @@ export const CustodyTransfersPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Custody Transfer Engine</h1>
-        <p className="text-sm text-slate-500">
+        <h1 className="text-2xl font-bold text-white">Custody Transfer Engine</h1>
+        <p className="text-sm text-slate-400">
           State-controlled chain: MANUFACTURER → DISTRIBUTOR → TRANSPORTER → RETAILER
         </p>
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+        <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/30 text-xs font-medium text-red-300">
           {error}
         </div>
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700">
+        <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-medium text-emerald-300">
           {success}
         </div>
       )}
 
-      {/* Incoming Pending Transfers */}
       {incomingPending.length > 0 && (
-        <div className="bg-amber-50/70 rounded-xl border border-amber-200 p-5">
-          <h2 className="text-sm font-bold text-amber-900 mb-3">
+        <div className="bg-amber-500/10 rounded-xl border border-amber-500/30 p-5">
+          <h2 className="text-sm font-bold text-amber-300 mb-3">
             Incoming Pending Transfers Awaiting Your Acceptance ({incomingPending.length})
           </h2>
           <div className="space-y-2.5">
             {incomingPending.map((t) => (
               <div
                 key={t.transfer_id}
-                className="bg-white p-4 rounded-lg border border-amber-200 flex flex-wrap items-center justify-between gap-4"
+                className="bg-slate-900/90 p-4 rounded-lg border border-amber-500/30 flex flex-wrap items-center justify-between gap-4"
               >
                 <div className="text-xs">
-                  <div className="font-bold text-slate-900">
-                    <span className="font-mono text-cyan-700">{t.product_id}</span> — {t.product_name}
+                  <div className="font-bold text-white">
+                    <span className="font-mono text-cyan-300">{t.product_id}</span> — {t.product_name}
                   </div>
-                  <div className="text-slate-600 mt-0.5 flex items-center gap-1.5">
+                  <div className="text-slate-300 mt-0.5 flex items-center gap-1.5">
                     <span>{t.sender_org_name}</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="font-semibold">{t.recipient_org_name}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+                    <span className="font-semibold text-white">{t.recipient_org_name}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleAction(t.transfer_id, 'accept')}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
                   >
                     <Check className="w-3.5 h-3.5" />
                     Accept Custody
                   </button>
                   <button
                     onClick={() => handleAction(t.transfer_id, 'reject')}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/40 text-xs font-semibold"
                   >
                     <X className="w-3.5 h-3.5" />
                     Reject
@@ -137,20 +137,19 @@ export const CustodyTransfersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Initiate Transfer Form */}
       {canInitiate && (
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h2 className="text-sm font-bold text-slate-800 mb-3">Initiate Custody Transfer</h2>
+        <div className="bg-slate-900/75 rounded-xl border border-slate-800 p-5">
+          <h2 className="text-sm font-bold text-white mb-3">Initiate Custody Transfer</h2>
           <form onSubmit={handleInitiate} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Product in Your Custody ({myProducts.length})
               </label>
               <select
                 required
                 value={selectedProduct}
                 onChange={(e) => setSelectedProduct(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded-lg text-white"
               >
                 <option value="">Select product...</option>
                 {myProducts.map((p) => (
@@ -161,12 +160,12 @@ export const CustodyTransfersPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Recipient Organisation</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Recipient Organisation</label>
               <select
                 required
                 value={recipientOrgId}
                 onChange={(e) => setRecipientOrgId(e.target.value ? Number(e.target.value) : '')}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded-lg text-white"
               >
                 <option value="">Select recipient...</option>
                 {orgs
@@ -179,18 +178,18 @@ export const CustodyTransfersPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Notes</label>
               <input
                 type="text"
                 placeholder="Shipment manifest / seal #"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded-lg text-white"
               />
             </div>
             <button
               type="submit"
-              className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold"
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold"
             >
               <Send className="w-4 h-4" />
               Initiate Transfer
@@ -199,14 +198,13 @@ export const CustodyTransfersPage: React.FC = () => {
         </div>
       )}
 
-      {/* All Transfers Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-200 font-bold text-sm text-slate-800">
+      <div className="bg-slate-900/75 rounded-xl border border-slate-800 overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-800 font-bold text-sm text-white">
           Custody Transfer Ledger
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+            <thead className="bg-slate-950/70 border-b border-slate-800 text-slate-400">
               <tr>
                 <th className="px-4 py-3 font-semibold">Transfer ID</th>
                 <th className="px-4 py-3 font-semibold">Product</th>
@@ -217,18 +215,22 @@ export const CustodyTransfersPage: React.FC = () => {
                 <th className="px-4 py-3 font-semibold">Created</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-800/70">
               {transfers.map((t) => (
-                <tr key={t.transfer_id} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-3 font-mono font-semibold text-slate-800">{t.transfer_id}</td>
-                  <td className="px-4 py-3 font-mono font-bold text-cyan-700">{t.product_id}</td>
-                  <td className="px-4 py-3 text-slate-700">{t.sender_org_name}</td>
-                  <td className="px-4 py-3 text-slate-700">{t.recipient_org_name}</td>
-                  <td className="px-4 py-3 font-mono text-slate-500">{t.event_id}</td>
+                <tr key={t.transfer_id} className="hover:bg-slate-800/40">
+                  <td className="px-4 py-3 font-mono font-semibold text-slate-300">{t.transfer_id}</td>
+                  <td className="px-4 py-3 font-mono font-bold">
+                    <Link to={`/products/${t.product_id}`} className="text-cyan-400 hover:underline">
+                      {t.product_id}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3 text-slate-200">{t.sender_org_name}</td>
+                  <td className="px-4 py-3 text-slate-200">{t.recipient_org_name}</td>
+                  <td className="px-4 py-3 font-mono text-slate-400">{t.event_id}</td>
                   <td className="px-4 py-3">
                     <StatusBadge value={t.status} />
                   </td>
-                  <td className="px-4 py-3 text-slate-500">{new Date(t.created_at).toLocaleString()}</td>
+                  <td className="px-4 py-3 text-slate-400">{new Date(t.created_at).toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>

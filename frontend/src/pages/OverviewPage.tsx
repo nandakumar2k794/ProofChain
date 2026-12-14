@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -6,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Package,
+  PlayCircle,
   ShieldAlert,
 } from 'lucide-react';
 import {
@@ -45,76 +47,102 @@ export const OverviewPage: React.FC = () => {
   }, []);
 
   if (loading || !stats) {
-    return <div className="text-sm text-slate-500">Loading security telemetry...</div>;
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="h-8 w-72 bg-slate-800 rounded-lg" />
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-24 bg-slate-900/70 border border-slate-800 rounded-xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-64 bg-slate-900/70 border border-slate-800 rounded-xl" />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   const statCards = [
-    { label: 'Total Registered Products', value: stats.total_products, icon: Package, color: 'text-cyan-600 bg-cyan-50' },
-    { label: 'Verified Products', value: stats.verified_products, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50' },
-    { label: 'Pending Transfers', value: stats.pending_transfers, icon: Clock, color: 'text-amber-600 bg-amber-50' },
-    { label: 'Completed Transfers', value: stats.completed_transfers, icon: ArrowLeftRight, color: 'text-teal-600 bg-teal-50' },
-    { label: 'Open Security Alerts', value: stats.open_alerts, icon: ShieldAlert, color: 'text-red-600 bg-red-50' },
-    { label: 'Rejected Transactions', value: stats.rejected_transactions, icon: Ban, color: 'text-rose-600 bg-rose-50' },
+    { label: 'Total Products', value: stats.total_products, icon: Package, color: 'text-cyan-300 bg-cyan-500/15 border-cyan-500/30' },
+    { label: 'Verified Products', value: stats.verified_products, icon: CheckCircle2, color: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30' },
+    { label: 'Pending Transfers', value: stats.pending_transfers, icon: Clock, color: 'text-amber-300 bg-amber-500/15 border-amber-500/30' },
+    { label: 'Completed Transfers', value: stats.completed_transfers, icon: ArrowLeftRight, color: 'text-teal-300 bg-teal-500/15 border-teal-500/30' },
+    { label: 'Open Alerts', value: stats.open_alerts, icon: ShieldAlert, color: 'text-red-300 bg-red-500/15 border-red-500/30' },
+    { label: 'Rejected / Blocked', value: stats.rejected_transactions, icon: Ban, color: 'text-rose-300 bg-rose-500/15 border-rose-500/30' },
   ];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Security &amp; Supply Chain Overview</h1>
-        <p className="text-sm text-slate-500">
-          Real-time cryptographic verification, custody flow, and threat monitoring metrics.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Security Command Centre</h1>
+          <p className="text-sm text-slate-400">
+            Real-time cryptographic identity verification, custody ledger telemetry, and threat monitoring.
+          </p>
+        </div>
+        <Link
+          to="/demo"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition-colors"
+        >
+          <PlayCircle className="w-4 h-4" />
+          Start Judge Demo
+        </Link>
       </div>
 
       {/* Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {statCards.map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div
+            key={label}
+            className="bg-slate-900/75 backdrop-blur-md rounded-xl border border-slate-800 p-4 hover:border-slate-700 transition-colors"
+          >
             <div className="flex items-center justify-between mb-2">
-              <span className={`p-2 rounded-lg ${color}`}>
+              <span className={`p-2 rounded-lg border ${color}`}>
                 <Icon className="w-4 h-4" />
               </span>
-              <span className="text-2xl font-bold text-slate-900">{value}</span>
+              <span className="text-2xl font-bold text-white">{value}</span>
             </div>
-            <div className="text-xs font-medium text-slate-600">{label}</div>
+            <div className="text-xs font-medium text-slate-400">{label}</div>
           </div>
         ))}
       </div>
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-800 mb-4">Product Registrations Over Time</h3>
+        <div className="bg-slate-900/75 backdrop-blur-md rounded-xl border border-slate-800 p-5">
+          <h3 className="text-sm font-bold text-white mb-4">Product Registrations Over Time</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={stats.registrations_over_time}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Area type="monotone" dataKey="count" stroke="#0891B2" fill="#CFFAFE" strokeWidth={2} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#94A3B8' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94A3B8' }} />
+                <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', color: '#F8FAFC' }} />
+                <Area type="monotone" dataKey="count" stroke="#06B6D4" fill="#06B6D4" fillOpacity={0.2} strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-800 mb-4">Custody Transfers by Organisation</h3>
+        <div className="bg-slate-900/75 backdrop-blur-md rounded-xl border border-slate-800 p-5">
+          <h3 className="text-sm font-bold text-white mb-4">Custody Transfers by Organisation</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.transfers_by_org}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="organisation" tick={{ fontSize: 10 }} interval={0} angle={-10} textAnchor="end" height={45} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="transfers" fill="#0F172A" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
+                <XAxis dataKey="organisation" tick={{ fontSize: 10, fill: '#94A3B8' }} interval={0} angle={10} textAnchor="end" height={45} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94A3B8' }} />
+                <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', color: '#F8FAFC' }} />
+                <Bar dataKey="transfers" fill="#14B8A6" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-800 mb-4">Security Alerts by Threat Category</h3>
+        <div className="bg-slate-900/75 backdrop-blur-md rounded-xl border border-slate-800 p-5">
+          <h3 className="text-sm font-bold text-white mb-4">Threat Distribution</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -124,14 +152,14 @@ export const OverviewPage: React.FC = () => {
                   nameKey="category"
                   cx="50%"
                   cy="50%"
-                  outerRadius={72}
+                  outerRadius={70}
                   label={(entry) => entry.category}
                 >
                   {stats.alerts_by_category.map((_, idx) => (
                     <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', color: '#F8FAFC' }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -140,12 +168,12 @@ export const OverviewPage: React.FC = () => {
 
       {/* Bottom Tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-800 mb-4">Recent Custody Activity</h3>
+        <div className="bg-slate-900/75 backdrop-blur-md rounded-xl border border-slate-800 p-5">
+          <h3 className="text-sm font-bold text-white mb-4">Supply-Chain Activity Timeline</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
+                <tr className="border-b border-slate-800 text-slate-400">
                   <th className="pb-2 font-semibold">Product ID</th>
                   <th className="pb-2 font-semibold">Event</th>
                   <th className="pb-2 font-semibold">Organisation</th>
@@ -153,12 +181,16 @@ export const OverviewPage: React.FC = () => {
                   <th className="pb-2 font-semibold">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-800/70">
                 {activity.map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-2.5 font-mono font-semibold text-slate-800">{item.product_id}</td>
-                    <td className="py-2.5 text-slate-700">{item.event}</td>
-                    <td className="py-2.5 text-slate-600">{item.organisation}</td>
+                  <tr key={item.id} className="hover:bg-slate-800/40">
+                    <td className="py-2.5 font-mono font-bold">
+                      <Link to={`/products/${item.product_id}`} className="text-cyan-400 hover:underline">
+                        {item.product_id}
+                      </Link>
+                    </td>
+                    <td className="py-2.5 text-slate-200">{item.event}</td>
+                    <td className="py-2.5 text-slate-400">{item.organisation}</td>
                     <td className="py-2.5 text-slate-500">{new Date(item.timestamp).toLocaleString()}</td>
                     <td className="py-2.5">
                       <StatusBadge value={item.status} />
@@ -170,27 +202,36 @@ export const OverviewPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
-            Recent Security Alerts
-          </h3>
-          <div className="space-y-3">
-            {alerts.map((a) => (
-              <div key={a.alert_id} className="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-slate-800">{a.product_id}</span>
-                    <span className="text-xs font-semibold text-slate-600">{a.threat_category}</span>
+        <div className="bg-slate-900/75 backdrop-blur-md rounded-xl border border-slate-800 p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400" />
+              Recent Security Activity
+            </h3>
+            <Link to="/security" className="text-xs text-cyan-400 hover:underline">
+              Open SOC →
+            </Link>
+          </div>
+          <div className="space-y-2.5">
+            {alerts.length === 0 ? (
+              <div className="text-xs text-slate-500 py-6 text-center">No security alerts recorded.</div>
+            ) : (
+              alerts.map((a) => (
+                <div key={a.alert_id} className="p-3 rounded-lg border border-slate-800 bg-slate-950/60">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-cyan-300">{a.product_id}</span>
+                      <span className="text-xs font-semibold text-slate-300">{a.threat_category}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge value={a.severity} />
+                      <StatusBadge value={a.status} />
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <StatusBadge value={a.severity} />
-                    <StatusBadge value={a.status} />
-                  </div>
+                  <p className="text-xs text-slate-400">{a.reason}</p>
                 </div>
-                <p className="text-xs text-slate-600">{a.reason}</p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

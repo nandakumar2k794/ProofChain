@@ -24,6 +24,21 @@ export interface Organisation {
   created_at: string;
 }
 
+export interface SigningKey {
+  id: number;
+  key_id: string;
+  organisation_id: number;
+  organisation_name: string;
+  organisation_code: string;
+  organisation_role: string;
+  algorithm: string;
+  public_key_b64: string;
+  status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+  created_at: string;
+  revoked_at?: string | null;
+  revocation_reason?: string | null;
+}
+
 export interface Product {
   id: number;
   product_id: string;
@@ -62,19 +77,6 @@ export interface CustodyEvent {
   notes: string;
 }
 
-export interface ProductDetail extends Product {
-  canonical_payload?: string | null;
-  custody_history: CustodyEvent[];
-}
-
-export interface QRCodeData {
-  product_id: string;
-  qr_image_base64: string;
-  qr_payload_json: string;
-  public_key_id: string;
-  signature_b64: string;
-}
-
 export interface SecurityAlert {
   id: number;
   alert_id: string;
@@ -86,7 +88,35 @@ export interface SecurityAlert {
   recommended_action: string;
   status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED';
   metadata_json?: string | null;
+  resolution_note?: string | null;
   resolved_at?: string | null;
+}
+
+export interface ScanRecord {
+  scan_id: string;
+  product_id: string;
+  location: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  timestamp: string;
+  verification_result: string;
+  details: string;
+  alerts_triggered: SecurityAlert[];
+}
+
+export interface ProductDetail extends Product {
+  canonical_payload?: string | null;
+  custody_history: CustodyEvent[];
+  scan_history: ScanRecord[];
+  alerts: SecurityAlert[];
+}
+
+export interface QRCodeData {
+  product_id: string;
+  qr_image_base64: string;
+  qr_payload_json: string;
+  public_key_id: string;
+  signature_b64: string;
 }
 
 export interface ProductVerifyResponse {
@@ -124,6 +154,19 @@ export interface CustodyTransfer {
   resolved_at?: string | null;
 }
 
+export interface AuditLog {
+  id: number;
+  audit_id: string;
+  actor_email: string;
+  actor_role: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  outcome: string;
+  details: string;
+  timestamp: string;
+}
+
 export interface SimulatorResult {
   run_id: string;
   test_key: string;
@@ -133,6 +176,12 @@ export interface SimulatorResult {
   passed: boolean;
   execution_time_ms: number;
   details: string;
+  target_product?: string | null;
+  attack_request_json?: string | null;
+  validation_steps_json?: string | null;
+  security_mechanism?: string | null;
+  actual_response_json?: string | null;
+  legitimate_comparison_json?: string | null;
   created_at: string;
 }
 

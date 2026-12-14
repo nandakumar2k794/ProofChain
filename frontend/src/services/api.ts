@@ -42,6 +42,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  getHealth: () => request<{ status: string; service: string }>('/health'),
+
   login: (email: string, password: string) =>
     request<{ access_token: string; token_type: string; user: import('../types').User }>('/auth/login', {
       method: 'POST',
@@ -56,6 +58,17 @@ export const api = {
     request<import('../types').Organisation>('/organisations', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+
+  getKeys: () => request<import('../types').SigningKey[]>('/keys'),
+
+  rotateOrgKey: (orgId: number) =>
+    request<import('../types').SigningKey>(`/organisations/${orgId}/rotate-key`, { method: 'POST' }),
+
+  revokeKey: (keyId: string, reason: string) =>
+    request<import('../types').SigningKey>(`/keys/${encodeURIComponent(keyId)}/revoke`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     }),
 
   getProducts: (search?: string) =>
@@ -123,11 +136,18 @@ export const api = {
     return request<import('../types').SecurityAlert[]>(`/security/alerts${qs ? `?${qs}` : ''}`);
   },
 
-  resolveAlert: (alertId: string, status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED') =>
+  resolveAlert: (
+    alertId: string,
+    status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED',
+    resolution_note?: string
+  ) =>
     request<import('../types').SecurityAlert>(`/security/alerts/${encodeURIComponent(alertId)}/resolve`, {
       method: 'POST',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, resolution_note }),
     }),
+
+  getAuditLogs: (limit = 50) =>
+    request<import('../types').AuditLog[]>(`/security/audit-logs?limit=${limit}`),
 
   getDashboardStats: () => request<import('../types').DashboardStats>('/dashboard/stats'),
 
