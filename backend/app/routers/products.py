@@ -17,7 +17,9 @@ from app.schemas import (
 from app.security.auth import get_current_user, require_roles
 from app.services.product_service import (
     build_custody_event_responses,
+    build_product_alerts_responses,
     build_product_response,
+    build_product_scans_responses,
     get_product_qr,
     register_product,
     verify_product,
@@ -83,10 +85,14 @@ def get_product_endpoint(
         )
     base = build_product_response(product)
     history = build_custody_event_responses(db, product.product_id)
+    scans = build_product_scans_responses(db, product.product_id)
+    alerts = build_product_alerts_responses(db, product.product_id)
     return ProductDetailResponse(
         **base.model_dump(),
         canonical_payload=product.signature.canonical_payload if product.signature else None,
         custody_history=history,
+        scan_history=scans,
+        alerts=alerts,
     )
 
 

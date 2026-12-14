@@ -13,6 +13,7 @@ from app.models import (
     ProductScan,
     ProductSignature,
     SecurityAlert,
+    SigningKey,
     User,
 )
 from app.schemas import (
@@ -24,6 +25,7 @@ from app.schemas import (
     ProductVerifyRequest,
     ProductVerifyResponse,
     QRCodeResponse,
+    ScanResponse,
 )
 from app.security.crypto import (
     build_product_canonical_payload,
@@ -33,6 +35,7 @@ from app.security.crypto import (
     verify_signature,
 )
 from app.services.anomaly_service import create_security_alert, evaluate_scan_anomalies
+from app.services.audit_service import log_audit_event
 
 
 def build_product_response(product: Product) -> ProductResponse:
@@ -180,6 +183,15 @@ def register_product(db: Session, user: User, data: ProductCreate) -> Product:
         notes=f"Registered batch {data.batch_number} and signed with {org.key_id}",
     )
     db.add(genesis_event)
+    log_audit_event(
+        db=db,
+        action="PRODUCT_REGISTERED",
+        resource_type="PRODUCT",
+        resource_id=product_id,
+        outcome="SUCCESS",
+        details=f"Registered {data.name} (batch {data.batch_number}) signed by {org.key_id}",
+        user=user,
+    )
     db.commit()
     db.refresh(product)
     return product
@@ -227,8 +239,44 @@ def _alert_to_response(a: SecurityAlert) -> AlertResponse:
         recommended_action=a.recommended_action,
         status=a.status,
         metadata_json=a.metadata_json,
+        resolution_note=a.resolution_note,
         resolved_at=a.resolved_at,
     )
+
+
+def build_product_scans_responses(db: Session, product_id: str) -> List[ScanResponse]:
+    scans = (
+        db.query(ProductScan)
+        .filter(ProductScan.product_id == product_id)
+        .order_by(ProductScan.timestamp.desc())
+        .limit(25)
+        .all()
+    )
+    return [
+        ScanResponse(
+            scan_id=s.scan_id,
+            product_id=s.product_id,
+            location=s.location,
+            latitude=s.latitude,
+            longitude=s.longitude,
+            timestamp=s.timestamp,
+            verification_result=s.verification_result,
+            details=s.details,
+            alerts_triggered=[],
+        )
+        for s in scans
+    ]
+
+
+def build_product_alerts_responses(db: Session, product_id: str) -> List[AlertResponse]:
+    alerts = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.product_id == product_id)
+        .order_by(SecurityAlert.timestamp.desc())
+        .limit(25)
+        .all()
+    )
+    return [_alert_to_response(a) for a in alerts]
 
 
 def verify_product(
@@ -300,7 +348,20 @@ def verify_product(
 
     # Reconstruct canonical payload from DB or supplied QR/tampered fields
     manufacturer = product.manufacturer
-    manufacturer_authorised = bool(manufacturer and manufacturer.is_authorised and manufacturer.public_key_b64)
+    signing_key = (
+        db.query(SigningKey)
+        .filter(SigningKey.key_id == product.signature.public_key_id)
+        .first()
+    )
+    key_revoked = bool(signing_key and signing_key.status == "REVOKED")
+    verify_pub_key = (
+        signing_key.public_key_b64
+        if signing_key
+        else (manufacturer.public_key_b64 if manufacturer else None)
+    )
+    manufacturer_authorised = bool(
+        manufacturer and manufacturer.is_authorised and verify_pub_key and not key_revoked
+    )
 
     if parsed_qr and isinstance(parsed_qr, dict):
         candidate_payload = build_product_canonical_payload(
@@ -337,9 +398,9 @@ def verify_product(
         candidate_sig = product.signature.signature_b64
 
     signature_valid = False
-    if manufacturer_authorised:
+    if manufacturer_authorised and verify_pub_key:
         signature_valid = verify_signature(
-            manufacturer.public_key_b64,
+            verify_pub_key,
             candidate_payload,
             candidate_sig,
         )

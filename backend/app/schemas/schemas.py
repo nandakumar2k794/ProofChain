@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class LoginRequest(BaseModel):
@@ -9,6 +9,8 @@ class LoginRequest(BaseModel):
 
 
 class OrganisationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     org_code: str
     name: str
@@ -19,15 +21,33 @@ class OrganisationResponse(BaseModel):
     is_authorised: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
-
 
 class OrganisationCreate(BaseModel):
     org_code: str = Field(..., min_length=3, max_length=64)
     name: str = Field(..., min_length=2, max_length=200)
     role: str = Field(..., pattern="^(MANUFACTURER|DISTRIBUTOR|TRANSPORTER|RETAILER|ADMIN)$")
     location: str = Field(..., min_length=2, max_length=200)
+
+
+class SigningKeyResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    key_id: str
+    organisation_id: int
+    organisation_name: str
+    organisation_code: str
+    organisation_role: str
+    algorithm: str
+    public_key_b64: str
+    status: str
+    created_at: datetime
+    revoked_at: Optional[datetime] = None
+    revocation_reason: Optional[str] = None
+
+
+class KeyRevokeRequest(BaseModel):
+    reason: str = Field(default="Compromised or rotated by security administrator", min_length=3)
 
 
 class UserResponse(BaseModel):
@@ -96,9 +116,46 @@ class CustodyEventResponse(BaseModel):
     notes: str
 
 
+class AlertResponse(BaseModel):
+    id: int
+    alert_id: str
+    product_id: str
+    threat_category: str
+    severity: str
+    timestamp: datetime
+    reason: str
+    recommended_action: str
+    status: str
+    metadata_json: Optional[str] = None
+    resolution_note: Optional[str] = None
+    resolved_at: Optional[datetime] = None
+
+
+class ScanCreateRequest(BaseModel):
+    product_id: str
+    location: str = "Verification Point"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    simulated_timestamp: Optional[datetime] = None
+
+
+class ScanResponse(BaseModel):
+    scan_id: str
+    product_id: str
+    location: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    timestamp: datetime
+    verification_result: str
+    details: str
+    alerts_triggered: List[AlertResponse] = []
+
+
 class ProductDetailResponse(ProductResponse):
     canonical_payload: Optional[str] = None
     custody_history: List[CustodyEventResponse] = []
+    scan_history: List[ScanResponse] = []
+    alerts: List[AlertResponse] = []
 
 
 class QRCodeResponse(BaseModel):
@@ -117,20 +174,6 @@ class ProductVerifyRequest(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     simulated_timestamp: Optional[datetime] = None
-
-
-class AlertResponse(BaseModel):
-    id: int
-    alert_id: str
-    product_id: str
-    threat_category: str
-    severity: str
-    timestamp: datetime
-    reason: str
-    recommended_action: str
-    status: str
-    metadata_json: Optional[str] = None
-    resolved_at: Optional[datetime] = None
 
 
 class ProductVerifyResponse(BaseModel):
@@ -181,28 +224,24 @@ class TransferResponse(BaseModel):
     resolved_at: Optional[datetime] = None
 
 
-class ScanCreateRequest(BaseModel):
-    product_id: str
-    location: str = "Verification Point"
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    simulated_timestamp: Optional[datetime] = None
-
-
-class ScanResponse(BaseModel):
-    scan_id: str
-    product_id: str
-    location: str
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    timestamp: datetime
-    verification_result: str
-    details: str
-    alerts_triggered: List[AlertResponse] = []
-
-
 class AlertResolveRequest(BaseModel):
     status: str = Field(..., pattern="^(OPEN|INVESTIGATING|RESOLVED)$")
+    resolution_note: Optional[str] = None
+
+
+class AuditLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    audit_id: str
+    actor_email: str
+    actor_role: str
+    action: str
+    resource_type: str
+    resource_id: str
+    outcome: str
+    details: str
+    timestamp: datetime
 
 
 class SimulatorResultResponse(BaseModel):
@@ -214,6 +253,12 @@ class SimulatorResultResponse(BaseModel):
     passed: bool
     execution_time_ms: float
     details: str
+    target_product: Optional[str] = None
+    attack_request_json: Optional[str] = None
+    validation_steps_json: Optional[str] = None
+    security_mechanism: Optional[str] = None
+    actual_response_json: Optional[str] = None
+    legitimate_comparison_json: Optional[str] = None
     created_at: datetime
 
 

@@ -1,4 +1,5 @@
 from app.models.models import (
+    AuditLog,
     CustodyEvent,
     CustodyTransfer,
     Organisation,
@@ -6,12 +7,14 @@ from app.models.models import (
     ProductScan,
     ProductSignature,
     SecurityAlert,
+    SigningKey,
     SimulatorResult,
     User,
 )
 
 __all__ = [
     "Organisation",
+    "SigningKey",
     "User",
     "Product",
     "ProductSignature",
@@ -19,5 +22,6 @@ __all__ = [
     "CustodyEvent",
     "ProductScan",
     "SecurityAlert",
+    "AuditLog",
     "SimulatorResult",
 ]

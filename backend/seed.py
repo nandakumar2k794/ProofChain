@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AuditLog,
     CustodyEvent,
     CustodyTransfer,
     Organisation,
@@ -12,6 +13,7 @@ from app.models import (
     ProductScan,
     ProductSignature,
     SecurityAlert,
+    SigningKey,
     SimulatorResult,
     User,
 )
@@ -27,6 +29,7 @@ from app.security.crypto import (
 def seed_database(db: Session, force_reset: bool = False) -> None:
     if force_reset:
         db.query(SimulatorResult).delete()
+        db.query(AuditLog).delete()
         db.query(SecurityAlert).delete()
         db.query(ProductScan).delete()
         db.query(CustodyEvent).delete()
@@ -34,6 +37,7 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
         db.query(ProductSignature).delete()
         db.query(Product).delete()
         db.query(User).delete()
+        db.query(SigningKey).delete()
         db.query(Organisation).delete()
         db.commit()
 
@@ -65,6 +69,16 @@ def seed_database(db: Session, force_reset: bool = False) -> None:
         )
         db.add(org)
         db.flush()
+        db.add(
+            SigningKey(
+                key_id=key_id,
+                organisation_id=org.id,
+                algorithm="Ed25519",
+                public_key_b64=pub_b64,
+                private_key_b64=priv_b64,
+                status="ACTIVE",
+            )
+        )
         orgs[role] = org
 
     demo_pw_hash = hash_password("ProofChain@2026")

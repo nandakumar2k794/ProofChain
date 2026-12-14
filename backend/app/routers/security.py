@@ -6,10 +6,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Product, ProductScan, SecurityAlert, User
-from app.schemas import AlertResolveRequest, AlertResponse, ScanCreateRequest, ScanResponse
+from app.models import AuditLog, Product, ProductScan, SecurityAlert, User
+from app.schemas import (
+    AlertResolveRequest,
+    AlertResponse,
+    AuditLogResponse,
+    ScanCreateRequest,
+    ScanResponse,
+)
 from app.security.auth import get_current_user, require_roles
 from app.services.anomaly_service import evaluate_scan_anomalies
+from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/api", tags=["Security & Scans"])
 
@@ -26,6 +33,7 @@ def _alert_resp(a: SecurityAlert) -> AlertResponse:
         recommended_action=a.recommended_action,
         status=a.status,
         metadata_json=a.metadata_json,
+        resolution_note=a.resolution_note,
         resolved_at=a.resolved_at,
     )
 
@@ -81,14 +89,39 @@ def update_alert_status(
             detail=f"Security alert '{alert_id}' not found.",
         )
     alert.status = req.status
+    if req.resolution_note is not None:
+        alert.resolution_note = req.resolution_note.strip()
     if req.status == "RESOLVED":
         alert.resolved_by_user_id = current_user.id
         alert.resolved_at = datetime.now(timezone.utc)
     else:
         alert.resolved_at = None
+    log_audit_event(
+        db=db,
+        action="ALERT_STATUS_UPDATED",
+        resource_type="SECURITY_ALERT",
+        resource_id=alert.alert_id,
+        outcome="SUCCESS",
+        details=f"Status set to {req.status}" + (f": {alert.resolution_note}" if alert.resolution_note else ""),
+        user=current_user,
+    )
     db.commit()
     db.refresh(alert)
     return _alert_resp(alert)
+
+
+@router.get("/security/audit-logs", response_model=List[AuditLogResponse])
+def list_audit_logs(
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return (
+        db.query(AuditLog)
+        .order_by(AuditLog.timestamp.desc())
+        .limit(min(limit, 200))
+        .all()
+    )
 
 
 @router.post("/scans", response_model=ScanResponse, status_code=status.HTTP_201_CREATED)

@@ -24,7 +24,7 @@ class Organisation(Base):
     id = Column(Integer, primary_key=True, index=True)
     org_code = Column(String(64), unique=True, nullable=False, index=True)
     name = Column(String(200), nullable=False)
-    role = Column(String(32), nullable=False, index=True)  # MANUFACTURER, DISTRIBUTOR, TRANSPORTER, RETAILER, ADMIN
+    role = Column(String(32), nullable=False, index=True)
     location = Column(String(200), nullable=False, default="Global")
     public_key_b64 = Column(Text, nullable=True)
     private_key_b64 = Column(Text, nullable=True)  # Backend-only; never serialized to API responses
@@ -33,6 +33,24 @@ class Organisation(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     users = relationship("User", back_populates="organisation")
+    signing_keys = relationship("SigningKey", back_populates="organisation")
+
+
+class SigningKey(Base):
+    __tablename__ = "signing_keys"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key_id = Column(String(64), unique=True, nullable=False, index=True)
+    organisation_id = Column(Integer, ForeignKey("organisations.id"), nullable=False, index=True)
+    algorithm = Column(String(32), nullable=False, default="Ed25519")
+    public_key_b64 = Column(Text, nullable=False)
+    private_key_b64 = Column(Text, nullable=False)  # Backend-only; never serialized
+    status = Column(String(32), nullable=False, default="ACTIVE", index=True)  # ACTIVE, ROTATED, REVOKED
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    revocation_reason = Column(Text, nullable=True)
+
+    organisation = relationship("Organisation", back_populates="signing_keys")
 
 
 class User(Base):
@@ -95,7 +113,7 @@ class CustodyTransfer(Base):
     sender_org_id = Column(Integer, ForeignKey("organisations.id"), nullable=False, index=True)
     recipient_org_id = Column(Integer, ForeignKey("organisations.id"), nullable=False, index=True)
     event_type = Column(String(64), nullable=False, default="CUSTODY_TRANSFER")
-    status = Column(String(32), nullable=False, default="PENDING", index=True)  # PENDING, ACCEPTED, REJECTED, BLOCKED
+    status = Column(String(32), nullable=False, default="PENDING", index=True)
     signature_b64 = Column(Text, nullable=False)
     previous_event_hash = Column(String(64), nullable=False)
     notes = Column(Text, nullable=False, default="")
@@ -134,14 +152,14 @@ class ProductScan(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     scan_id = Column(String(64), unique=True, nullable=False, index=True)
-    product_id = Column(String(64), nullable=False, index=True)  # Not FK so unknown product scans can be logged
+    product_id = Column(String(64), nullable=False, index=True)
     scanned_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     scanner_org_id = Column(Integer, ForeignKey("organisations.id"), nullable=True)
     location = Column(String(200), nullable=False, default="Unknown")
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     timestamp = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
-    verification_result = Column(String(32), nullable=False, index=True)  # VERIFIED, SUSPICIOUS, INVALID
+    verification_result = Column(String(32), nullable=False, index=True)
     details = Column(Text, nullable=False, default="")
 
     scanner_org = relationship("Organisation", foreign_keys=[scanner_org_id])
@@ -154,14 +172,31 @@ class SecurityAlert(Base):
     alert_id = Column(String(64), unique=True, nullable=False, index=True)
     product_id = Column(String(64), nullable=False, index=True)
     threat_category = Column(String(64), nullable=False, index=True)
-    severity = Column(String(32), nullable=False, index=True)  # LOW, MEDIUM, HIGH, CRITICAL
+    severity = Column(String(32), nullable=False, index=True)
     timestamp = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
     reason = Column(Text, nullable=False)
     recommended_action = Column(Text, nullable=False)
-    status = Column(String(32), nullable=False, default="OPEN", index=True)  # OPEN, INVESTIGATING, RESOLVED
+    status = Column(String(32), nullable=False, default="OPEN", index=True)
     metadata_json = Column(Text, nullable=True)
+    resolution_note = Column(Text, nullable=True)
     resolved_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    audit_id = Column(String(64), unique=True, nullable=False, index=True)
+    actor_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    actor_email = Column(String(255), nullable=False, default="system")
+    actor_role = Column(String(32), nullable=False, default="SYSTEM")
+    action = Column(String(100), nullable=False, index=True)
+    resource_type = Column(String(64), nullable=False)
+    resource_id = Column(String(64), nullable=False, index=True)
+    outcome = Column(String(32), nullable=False, index=True)  # SUCCESS, BLOCKED, ERROR
+    details = Column(Text, nullable=False, default="")
+    timestamp = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
 
 
 class SimulatorResult(Base):
@@ -176,4 +211,10 @@ class SimulatorResult(Base):
     passed = Column(Boolean, nullable=False)
     execution_time_ms = Column(Float, nullable=False)
     details = Column(Text, nullable=False, default="")
+    target_product = Column(String(64), nullable=True)
+    attack_request_json = Column(Text, nullable=True)
+    validation_steps_json = Column(Text, nullable=True)
+    security_mechanism = Column(String(120), nullable=True)
+    actual_response_json = Column(Text, nullable=True)
+    legitimate_comparison_json = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)

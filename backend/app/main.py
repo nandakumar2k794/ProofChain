@@ -1,16 +1,22 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.routers import auth, dashboard, products, security, transfers
+from app.security.rate_limit import RateLimitMiddleware
 from app.simulator import router as simulator_router
 from seed import seed_database
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    if existing_tables and ("signing_keys" not in existing_tables or "audit_logs" not in existing_tables):
+        Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
@@ -33,6 +39,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RateLimitMiddleware, max_requests=240, window_seconds=60)
 
 app.include_router(auth.router)
 app.include_router(products.router)

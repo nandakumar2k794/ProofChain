@@ -196,19 +196,85 @@ def test_attack_simulator_and_dashboard(client: TestClient):
     assert activity.status_code == 200
     assert len(activity.json()) > 0
 
-    # Security alerts & resolve
+    # Security alerts & resolve with explanation
     alerts = client.get("/api/security/alerts", headers=auth_headers(admin_tok)).json()
     assert len(alerts) > 0
     open_alert = next((a for a in alerts if a["status"] == "OPEN"), None)
     if open_alert:
         res = client.post(
             f"/api/security/alerts/{open_alert['alert_id']}/resolve",
-            json={"status": "RESOLVED"},
+            json={"status": "RESOLVED", "resolution_note": "Verified with warehouse team; false positive."},
             headers=auth_headers(admin_tok),
         )
         assert res.status_code == 200
         assert res.json()["status"] == "RESOLVED"
+        assert res.json()["resolution_note"] == "Verified with warehouse team; false positive."
+
+    # Digital Product Passport includes scan_history and alerts
+    passport = client.get("/api/products/MED-0901", headers=auth_headers(admin_tok))
+    assert passport.status_code == 200
+    assert "scan_history" in passport.json()
+    assert "alerts" in passport.json()
 
     # Reset demo data (admin only)
     reset = client.post("/api/simulator/reset", headers=auth_headers(admin_tok))
     assert reset.status_code == 200
+
+
+def test_key_rotation_revocation_and_audit_logs(client: TestClient):
+    admin_tok = login_as(client, "admin@proofchain.demo")
+    mfg_tok = login_as(client, "manufacturer@proofchain.demo")
+
+    # List public keys
+    keys = client.get("/api/keys", headers=auth_headers(admin_tok)).json()
+    mfg_key = next(k for k in keys if k["organisation_role"] == "MANUFACTURER" and k["status"] == "ACTIVE")
+
+    # Rotate manufacturer key
+    rot = client.post(f"/api/organisations/{mfg_key['organisation_id']}/rotate-key", headers=auth_headers(admin_tok))
+    assert rot.status_code == 200
+    new_key = rot.json()
+    assert new_key["key_id"] != mfg_key["key_id"]
+    assert new_key["status"] == "ACTIVE"
+
+    # Register product with new key
+    reg = client.post(
+        "/api/products",
+        json={
+            "product_id": "MED-KEY-TEST",
+            "name": "KeyTest Serum",
+            "batch_number": "BT-KT-01",
+            "category": "Biologics",
+            "manufacturing_date": "2026-12-10",
+            "expiry_date": "2028-12-10",
+        },
+        headers=auth_headers(mfg_tok),
+    )
+    assert reg.status_code == 201
+    assert reg.json()["public_key_id"] == new_key["key_id"]
+
+    # Revoke new key -> verification of MED-KEY-TEST must now fail!
+    rev = client.post(
+        f"/api/keys/{new_key['key_id']}/revoke",
+        json={"reason": "Key compromise simulation"},
+        headers=auth_headers(admin_tok),
+    )
+    assert rev.status_code == 200
+    assert rev.json()["status"] == "REVOKED"
+
+    ver = client.post(
+        "/api/products/verify",
+        json={"product_id": "MED-KEY-TEST", "location": "Revocation Check"},
+        headers=auth_headers(admin_tok),
+    )
+    assert ver.status_code == 200
+    assert ver.json()["status"] == "INVALID"
+    assert ver.json()["manufacturer_authorised"] is False
+
+    # Audit logs recorded
+    logs = client.get("/api/security/audit-logs", headers=auth_headers(admin_tok)).json()
+    actions = [l["action"] for l in logs]
+    assert "KEY_ROTATED" in actions
+    assert "KEY_REVOKED" in actions
+
+    # Reset demo data cleanly
+    assert client.post("/api/simulator/reset", headers=auth_headers(admin_tok)).status_code == 200
