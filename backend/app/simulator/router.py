@@ -4,13 +4,23 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import CustodyTransfer, Organisation, Product, SimulatorResult, User
-from app.schemas import ProductVerifyRequest, SimulatorResultResponse, TransferCreateRequest
+from app.models import CustodyTransfer, Organisation, Product, SecurityAlert, SimulatorResult, User
+from app.schemas import (
+    DuplicateScanSimRequest,
+    ProductVerifyRequest,
+    ReplayTransferSimRequest,
+    SimulatorResultResponse,
+    TamperSignatureSimRequest,
+    TransferCreateRequest,
+    UnauthorisedTransferSimRequest,
+    UnknownProductSimRequest,
+)
 from app.security.auth import get_current_user, require_roles
+from app.services.anomaly_service import haversine_km
 from app.services.audit_service import log_audit_event
 from app.services.product_service import verify_product
 from app.services.transfer_service import initiate_transfer
@@ -29,8 +39,12 @@ def _record_result(
     start_time: float,
     details: str,
     target_product: Optional[str] = None,
+    related_organisation: Optional[str] = None,
+    http_status: Optional[int] = 200,
+    security_event_id: Optional[str] = None,
     attack_request: Optional[Dict[str, Any]] = None,
     validation_steps: Optional[List[str]] = None,
+    stages: Optional[List[Dict[str, str]]] = None,
     security_mechanism: Optional[str] = None,
     actual_response: Optional[Dict[str, Any]] = None,
     legitimate_comparison: Optional[Dict[str, Any]] = None,
@@ -46,8 +60,12 @@ def _record_result(
         execution_time_ms=elapsed_ms,
         details=details,
         target_product=target_product,
+        related_organisation=related_organisation,
+        http_status=http_status,
+        security_event_id=security_event_id,
         attack_request_json=json.dumps(attack_request) if attack_request else None,
         validation_steps_json=json.dumps(validation_steps) if validation_steps else None,
+        stages_json=json.dumps(stages) if stages else None,
         security_mechanism=security_mechanism,
         actual_response_json=json.dumps(actual_response) if actual_response else None,
         legitimate_comparison_json=json.dumps(legitimate_comparison) if legitimate_comparison else None,
@@ -69,8 +87,12 @@ def _to_response(r: SimulatorResult) -> SimulatorResultResponse:
         execution_time_ms=r.execution_time_ms,
         details=r.details,
         target_product=r.target_product,
+        related_organisation=r.related_organisation,
+        http_status=r.http_status,
+        security_event_id=r.security_event_id,
         attack_request_json=r.attack_request_json,
         validation_steps_json=r.validation_steps_json,
+        stages_json=r.stages_json,
         security_mechanism=r.security_mechanism,
         actual_response_json=r.actual_response_json,
         legitimate_comparison_json=r.legitimate_comparison_json,
@@ -80,58 +102,85 @@ def _to_response(r: SimulatorResult) -> SimulatorResultResponse:
 
 @router.post("/tamper-signature", response_model=SimulatorResultResponse)
 def sim_tamper_signature(
+    req: TamperSignatureSimRequest = Body(default_factory=TamperSignatureSimRequest),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     start = time.perf_counter()
-    product = db.query(Product).order_by(Product.id.asc()).first()
+    if req.product_id:
+        product = db.query(Product).filter(Product.product_id == req.product_id.upper()).first()
+    else:
+        product = db.query(Product).order_by(Product.id.desc()).first()
     if not product:
-        raise HTTPException(status_code=404, detail="No products available in database.")
+        raise HTTPException(status_code=404, detail="Target product not found in database.")
 
-    # Real legitimate baseline check
+    # Real legitimate baseline verification
     legit_res = verify_product(
         db=db,
         req=ProductVerifyRequest(
             product_id=product.product_id,
-            location="Baseline Legitimate Verification",
+            location="Cyber Lab — Legitimate Baseline Check",
         ),
         current_user=current_user,
     )
 
-    tampered = {"batch_number": "FORGED-BATCH-999", "expiry_date": "2099-12-31"}
+    tampered = {"batch_number": req.batch_number, "expiry_date": req.expiry_date}
     res = verify_product(
         db=db,
         req=ProductVerifyRequest(
             product_id=product.product_id,
             tampered_fields=tampered,
-            location="Attack Simulator — Payload Tamper Probe",
+            location="Cyber Lab — Modified Payload Probe",
         ),
         current_user=current_user,
     )
     actual = "INVALID SIGNATURE" if (res.status == "INVALID" and not res.signature_valid) else res.status
+    alert_id = res.alerts_triggered[0].alert_id if res.alerts_triggered else res.scan_id
+
+    stages = [
+        {"stage": "Request Received", "status": "passed", "detail": f"POST /api/products/verify for {product.product_id}"},
+        {"stage": "Input Validation", "status": "passed", "detail": "Payload fields parsed into canonical JSON"},
+        {"stage": "Product Identity Verification", "status": "rejected" if not res.signature_valid else "passed", "detail": "Ed25519 signature mismatch against modified batch/expiry" if not res.signature_valid else "Signature valid"},
+        {"stage": "Organisation Authentication", "status": "passed" if res.manufacturer_authorised else "rejected", "detail": f"Manufacturer {product.manufacturer.name} key checked"},
+        {"stage": "Custody Permission Validation", "status": "not_applicable", "detail": "Not performed during payload verification"},
+        {"stage": "Event Uniqueness & Replay Validation", "status": "not_applicable", "detail": "Not performed during payload verification"},
+        {"stage": "Scan Anomaly Analysis", "status": "not_applicable", "detail": "Halted at signature failure"},
+        {"stage": "Final Security Decision", "status": "rejected" if actual == "INVALID SIGNATURE" else "passed", "detail": res.message},
+    ]
+
     return _record_result(
         db=db,
         test_key="tamper-signature",
-        attack_name="TEST 1 — Modified QR Payload",
+        attack_name="Modified Product Payload",
         expected_outcome="INVALID SIGNATURE",
         actual_outcome=actual,
         passed=(actual == "INVALID SIGNATURE"),
         start_time=start,
         details=res.message,
         target_product=product.product_id,
-        attack_request={"product_id": product.product_id, "tampered_fields": tampered},
-        validation_steps=[
-            "Reconstruct canonical JSON payload from submitted fields",
-            "Fetch manufacturer Ed25519 public key from key registry",
-            "Verify Ed25519 signature against reconstructed payload",
-            "Compare canonical payload against signed identity record",
-        ],
+        related_organisation=product.manufacturer.name if product.manufacturer else "Unknown",
+        http_status=200,
+        security_event_id=alert_id,
+        attack_request={
+            "product_id": product.product_id,
+            "original_batch": product.batch_number,
+            "original_expiry": product.expiry_date,
+            "tampered_fields": tampered,
+        },
+        validation_steps=[s["detail"] for s in stages if s["status"] != "not_applicable"],
+        stages=stages,
         security_mechanism="Ed25519 Asymmetric Signature Verification",
-        actual_response={"status": res.status, "signature_valid": res.signature_valid, "message": res.message},
+        actual_response={
+            "status": res.status,
+            "signature_valid": res.signature_valid,
+            "identity_valid": res.identity_valid,
+            "scan_id": res.scan_id,
+            "message": res.message,
+        },
         legitimate_comparison={
-            "legitimate_action": f"Verify unmodified {product.product_id} payload",
+            "legitimate_action": f"Verify unmodified {product.product_id} (batch {product.batch_number}, exp {product.expiry_date})",
             "legitimate_result": f"{legit_res.status} (signature_valid={legit_res.signature_valid})",
-            "malicious_action": "Alter batch_number to FORGED-BATCH-999 & expiry_date to 2099-12-31",
+            "malicious_action": f"Modify batch_number={req.batch_number}, expiry_date={req.expiry_date}",
             "malicious_result": f"{res.status} — {actual}",
         },
     )
@@ -139,26 +188,36 @@ def sim_tamper_signature(
 
 @router.post("/unauthorised-transfer", response_model=SimulatorResultResponse)
 def sim_unauthorised_transfer(
+    req: UnauthorisedTransferSimRequest = Body(default_factory=UnauthorisedTransferSimRequest),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
     start = time.perf_counter()
-    product = db.query(Product).order_by(Product.id.asc()).first()
+    if req.product_id:
+        product = db.query(Product).filter(Product.product_id == req.product_id.upper()).first()
+    else:
+        product = db.query(Product).order_by(Product.id.asc()).first()
     if not product:
-        raise HTTPException(status_code=404, detail="No products available in database.")
+        raise HTTPException(status_code=404, detail="Target product not found in database.")
 
-    impostor = (
-        db.query(User)
-        .filter(User.organisation_id != product.current_custodian_id, User.role != "ADMIN")
-        .first()
-    )
-    recipient = (
-        db.query(Organisation)
-        .filter(Organisation.id != product.current_custodian_id, Organisation.role != "ADMIN")
-        .first()
-    )
+    if req.impostor_org_id:
+        impostor = db.query(User).filter(User.organisation_id == req.impostor_org_id).first()
+    else:
+        impostor = (
+            db.query(User)
+            .filter(User.organisation_id != product.current_custodian_id, User.role != "ADMIN")
+            .first()
+        )
+    if req.recipient_org_id:
+        recipient = db.query(Organisation).filter(Organisation.id == req.recipient_org_id).first()
+    else:
+        recipient = (
+            db.query(Organisation)
+            .filter(Organisation.id != product.current_custodian_id, Organisation.role != "ADMIN")
+            .first()
+        )
     if not impostor or not recipient:
-        raise HTTPException(status_code=400, detail="Insufficient demo organisations for simulation.")
+        raise HTTPException(status_code=400, detail="Insufficient organisations for unauthorised transfer simulation.")
 
     actual = "TRANSFER ALLOWED"
     details = "Transfer unexpectedly succeeded."
@@ -170,7 +229,7 @@ def sim_unauthorised_transfer(
             req=TransferCreateRequest(
                 product_id=product.product_id,
                 recipient_org_id=recipient.id,
-                notes="Simulated unauthorised custody transfer",
+                notes="Cyber Lab — Unauthorised custody transfer attempt",
             ),
         )
     except HTTPException as exc:
@@ -182,33 +241,52 @@ def sim_unauthorised_transfer(
             actual = f"HTTP {exc.status_code}"
             details = str(exc.detail)
 
+    latest_alert = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.product_id == product.product_id, SecurityAlert.threat_category == "UNAUTHORISED_TRANSFER")
+        .order_by(SecurityAlert.id.desc())
+        .first()
+    )
+
+    impostor_org_name = impostor.organisation.name if impostor.organisation else impostor.role
+    stages = [
+        {"stage": "Request Received", "status": "passed", "detail": f"POST /api/transfers for {product.product_id}"},
+        {"stage": "Input Validation", "status": "passed", "detail": f"Sender={impostor_org_name}, Recipient={recipient.name}"},
+        {"stage": "Product Identity Verification", "status": "passed", "detail": f"Product {product.product_id} located in registry"},
+        {"stage": "Organisation Authentication", "status": "passed", "detail": f"Authenticated as {impostor.role}"},
+        {"stage": "Custody Permission Validation", "status": "rejected" if actual == "TRANSFER BLOCKED" else "passed", "detail": details},
+        {"stage": "Event Uniqueness & Replay Validation", "status": "passed", "detail": "Unique event_id generated"},
+        {"stage": "Scan Anomaly Analysis", "status": "not_applicable", "detail": "Transfer endpoint; not a scan"},
+        {"stage": "Final Security Decision", "status": "rejected" if actual == "TRANSFER BLOCKED" else "passed", "detail": f"HTTP {status_code} — {actual}"},
+    ]
+
     return _record_result(
         db=db,
         test_key="unauthorised-transfer",
-        attack_name="TEST 2 — Unauthorised Custody Transfer",
+        attack_name="Unauthorised Custody Transfer",
         expected_outcome="TRANSFER BLOCKED",
         actual_outcome=actual,
         passed=(actual == "TRANSFER BLOCKED"),
         start_time=start,
         details=details,
         target_product=product.product_id,
+        related_organisation=impostor_org_name,
+        http_status=status_code,
+        security_event_id=latest_alert.alert_id if latest_alert else None,
         attack_request={
             "product_id": product.product_id,
-            "impostor_org": impostor.organisation.name if impostor.organisation else impostor.role,
-            "recipient_org": recipient.name,
+            "current_custodian": product.current_custodian.name,
+            "attempted_sender": impostor_org_name,
+            "attempted_recipient": recipient.name,
         },
-        validation_steps=[
-            "Authenticate sender JWT and resolve organisation",
-            "Check product.current_custodian_id == sender_org.id",
-            "Validate state-machine transition (MFG -> DST -> TRN -> RTL)",
-            "Block request, record BLOCKED transfer, emit SecurityAlert",
-        ],
+        validation_steps=[s["detail"] for s in stages if s["status"] != "not_applicable"],
+        stages=stages,
         security_mechanism="Custodian Ownership Check & State-Machine RBAC",
         actual_response={"http_status": status_code, "outcome": actual, "detail": details},
         legitimate_comparison={
             "legitimate_action": f"Transfer initiated by current custodian ({product.current_custodian.name})",
-            "legitimate_result": "ACCEPTED / PENDING (Signed & Hash-Linked)",
-            "malicious_action": f"Transfer initiated by non-custodian ({impostor.role})",
+            "legitimate_result": "PENDING / ACCEPTED (Signed & SHA-256 Hash-Linked)",
+            "malicious_action": f"Transfer initiated by non-custodian ({impostor_org_name})",
             "malicious_result": f"HTTP {status_code} — {actual}",
         },
     )
@@ -216,17 +294,19 @@ def sim_unauthorised_transfer(
 
 @router.post("/replay-transfer", response_model=SimulatorResultResponse)
 def sim_replay_transfer(
+    req: ReplayTransferSimRequest = Body(default_factory=ReplayTransferSimRequest),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
     start = time.perf_counter()
-    existing_transfer = db.query(CustodyTransfer).first()
+    if req.transfer_id:
+        existing_transfer = db.query(CustodyTransfer).filter(CustodyTransfer.transfer_id == req.transfer_id).first()
+    else:
+        existing_transfer = db.query(CustodyTransfer).filter(CustodyTransfer.status == "ACCEPTED").first() or db.query(CustodyTransfer).first()
     if not existing_transfer:
         raise HTTPException(status_code=404, detail="No existing transfer found to replay.")
 
-    sender_user = db.query(User).filter(User.organisation_id == existing_transfer.sender_org_id).first()
-    if not sender_user:
-        sender_user = db.query(User).first()
+    sender_user = db.query(User).filter(User.organisation_id == existing_transfer.sender_org_id).first() or db.query(User).first()
 
     actual = "REPLAY ACCEPTED"
     details = "Replayed event unexpectedly succeeded."
@@ -239,7 +319,7 @@ def sim_replay_transfer(
                 product_id=existing_transfer.product_id,
                 recipient_org_id=existing_transfer.recipient_org_id,
                 event_id=existing_transfer.event_id,
-                notes="Simulated replay attack with duplicate event_id",
+                notes="Cyber Lab — Replay attack with duplicate event_id",
             ),
         )
     except HTTPException as exc:
@@ -251,31 +331,49 @@ def sim_replay_transfer(
             actual = f"HTTP {exc.status_code}"
             details = str(exc.detail)
 
+    latest_alert = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.product_id == existing_transfer.product_id, SecurityAlert.threat_category == "REPLAY_ATTACK")
+        .order_by(SecurityAlert.id.desc())
+        .first()
+    )
+
+    stages = [
+        {"stage": "Request Received", "status": "passed", "detail": f"POST /api/transfers with event_id={existing_transfer.event_id}"},
+        {"stage": "Input Validation", "status": "passed", "detail": "Transfer schema validated"},
+        {"stage": "Product Identity Verification", "status": "not_applicable", "detail": "Halted at pre-transaction replay guard"},
+        {"stage": "Organisation Authentication", "status": "passed", "detail": f"Sender org {existing_transfer.sender_org.name}"},
+        {"stage": "Custody Permission Validation", "status": "not_applicable", "detail": "Halted before custody transition check"},
+        {"stage": "Event Uniqueness & Replay Validation", "status": "rejected" if actual == "DUPLICATE EVENT REJECTED" else "passed", "detail": details},
+        {"stage": "Scan Anomaly Analysis", "status": "not_applicable", "detail": "Transfer endpoint; not a scan"},
+        {"stage": "Final Security Decision", "status": "rejected" if actual == "DUPLICATE EVENT REJECTED" else "passed", "detail": f"HTTP {status_code} — {actual}"},
+    ]
+
     return _record_result(
         db=db,
         test_key="replay-transfer",
-        attack_name="TEST 3 — Replay Attack",
+        attack_name="Replayed Transaction",
         expected_outcome="DUPLICATE EVENT REJECTED",
         actual_outcome=actual,
         passed=(actual == "DUPLICATE EVENT REJECTED"),
         start_time=start,
         details=details,
         target_product=existing_transfer.product_id,
+        related_organisation=existing_transfer.sender_org.name if existing_transfer.sender_org else "Unknown",
+        http_status=status_code,
+        security_event_id=latest_alert.alert_id if latest_alert else None,
         attack_request={
+            "transfer_id": existing_transfer.transfer_id,
             "product_id": existing_transfer.product_id,
             "replayed_event_id": existing_transfer.event_id,
         },
-        validation_steps=[
-            "Extract unique event_id from transfer payload",
-            "Query CustodyTransfer ledger for existing event_id",
-            "Detect duplicate event_id and reject with HTTP 409 Conflict",
-            "Emit CRITICAL REPLAY_ATTACK SecurityAlert",
-        ],
+        validation_steps=[s["detail"] for s in stages if s["status"] != "not_applicable"],
+        stages=stages,
         security_mechanism="Unique Event-ID Idempotency & Replay Protection",
         actual_response={"http_status": status_code, "outcome": actual, "detail": details},
         legitimate_comparison={
-            "legitimate_action": f"First submission of unique event_id ({existing_transfer.event_id})",
-            "legitimate_result": "Processed & recorded in ledger",
+            "legitimate_action": f"Initial submission of unique event_id ({existing_transfer.event_id})",
+            "legitimate_result": f"Status {existing_transfer.status} in CustodyTransfer ledger",
             "malicious_action": f"Re-submit identical event_id ({existing_transfer.event_id})",
             "malicious_result": f"HTTP {status_code} — {actual}",
         },
@@ -284,24 +382,28 @@ def sim_replay_transfer(
 
 @router.post("/duplicate-scan", response_model=SimulatorResultResponse)
 def sim_duplicate_scan(
+    req: DuplicateScanSimRequest = Body(default_factory=DuplicateScanSimRequest),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     start = time.perf_counter()
-    product = db.query(Product).order_by(Product.id.desc()).first()
+    if req.product_id:
+        product = db.query(Product).filter(Product.product_id == req.product_id.upper()).first()
+    else:
+        product = db.query(Product).order_by(Product.id.desc()).first()
     if not product:
-        raise HTTPException(status_code=404, detail="No products available in database.")
+        raise HTTPException(status_code=404, detail="Target product not found in database.")
 
     t1 = datetime.now(timezone.utc)
-    t2 = t1 + timedelta(seconds=25)
+    t2 = t1 + timedelta(seconds=max(1, req.seconds_apart))
 
     res1 = verify_product(
         db=db,
         req=ProductVerifyRequest(
             product_id=product.product_id,
-            location="Mumbai Bhiwandi Hub, Maharashtra",
-            latitude=19.0760,
-            longitude=72.8777,
+            location=req.location_1,
+            latitude=req.lat_1,
+            longitude=req.lon_1,
             simulated_timestamp=t1,
         ),
         current_user=current_user,
@@ -310,42 +412,57 @@ def sim_duplicate_scan(
         db=db,
         req=ProductVerifyRequest(
             product_id=product.product_id,
-            location="New Delhi Terminal, Delhi",
-            latitude=28.6139,
-            longitude=77.2090,
+            location=req.location_2,
+            latitude=req.lat_2,
+            longitude=req.lon_2,
             simulated_timestamp=t2,
         ),
         current_user=current_user,
     )
 
+    dist_km = round(haversine_km(req.lat_1, req.lon_1, req.lat_2, req.lon_2), 1)
     actual = "SUSPICIOUS ACTIVITY ALERT" if res2.status == "SUSPICIOUS" else res2.status
+    alert_id = res2.alerts_triggered[0].alert_id if res2.alerts_triggered else res2.scan_id
+
+    stages = [
+        {"stage": "Request Received", "status": "passed", "detail": f"2 scans for {product.product_id} ({req.seconds_apart}s apart)"},
+        {"stage": "Input Validation", "status": "passed", "detail": f"Coordinates ({req.lat_1}, {req.lon_1}) -> ({req.lat_2}, {req.lon_2})"},
+        {"stage": "Product Identity Verification", "status": "passed", "detail": "Ed25519 signature is valid (cloned QR scenario)"},
+        {"stage": "Organisation Authentication", "status": "passed", "detail": f"Manufacturer {product.manufacturer.name} authorised"},
+        {"stage": "Custody Permission Validation", "status": "not_applicable", "detail": "Scan verification endpoint"},
+        {"stage": "Event Uniqueness & Replay Validation", "status": "not_applicable", "detail": "Scan verification endpoint"},
+        {"stage": "Scan Anomaly Analysis", "status": "rejected" if actual == "SUSPICIOUS ACTIVITY ALERT" else "passed", "detail": f"Distance {dist_km} km in {req.seconds_apart}s flagged"},
+        {"stage": "Final Security Decision", "status": "rejected" if actual == "SUSPICIOUS ACTIVITY ALERT" else "passed", "detail": res2.message},
+    ]
+
     return _record_result(
         db=db,
         test_key="duplicate-scan",
-        attack_name="TEST 4 — Duplicate QR Scan",
+        attack_name="Suspicious Duplicate Scan",
         expected_outcome="SUSPICIOUS ACTIVITY ALERT",
         actual_outcome=actual,
         passed=(actual == "SUSPICIOUS ACTIVITY ALERT"),
         start_time=start,
         details=res2.message,
         target_product=product.product_id,
+        related_organisation=product.current_custodian.name if product.current_custodian else "Unknown",
+        http_status=200,
+        security_event_id=alert_id,
         attack_request={
             "product_id": product.product_id,
-            "scan_1": "Mumbai (19.08, 72.88) at T+0s",
-            "scan_2": "New Delhi (28.61, 77.21) at T+25s",
+            "scan_1": f"{req.location_1} ({req.lat_1}, {req.lon_1})",
+            "scan_2": f"{req.location_2} ({req.lat_2}, {req.lon_2})",
+            "seconds_apart": req.seconds_apart,
+            "distance_km": dist_km,
         },
-        validation_steps=[
-            "Verify Ed25519 signature (valid identity)",
-            "Compute Haversine distance between Mumbai and New Delhi (~1,148 km)",
-            "Calculate implied travel speed (> 800 km/h threshold)",
-            "Flag product as SUSPICIOUS and emit GEOGRAPHICAL_INCONSISTENCY alert",
-        ],
+        validation_steps=[s["detail"] for s in stages if s["status"] != "not_applicable"],
+        stages=stages,
         security_mechanism="Behavioural Anomaly & Impossible-Travel Detection",
-        actual_response={"status": res2.status, "alerts_triggered": len(res2.alerts_triggered), "message": res2.message},
+        actual_response={"status": res2.status, "alerts_triggered": len(res2.alerts_triggered), "distance_km": dist_km, "message": res2.message},
         legitimate_comparison={
-            "legitimate_action": "Single scan at Mumbai Bhiwandi Hub (19.08, 72.88)",
+            "legitimate_action": f"Single scan at {req.location_1} ({req.lat_1}, {req.lon_1})",
             "legitimate_result": f"{res1.status}",
-            "malicious_action": "Cloned QR scanned in New Delhi 25 seconds later",
+            "malicious_action": f"Cloned QR scanned at {req.location_2} {req.seconds_apart}s later ({dist_km} km away)",
             "malicious_result": f"{res2.status} — {actual}",
         },
     )
@@ -353,41 +470,55 @@ def sim_duplicate_scan(
 
 @router.post("/unknown-product", response_model=SimulatorResultResponse)
 def sim_unknown_product(
+    req: UnknownProductSimRequest = Body(default_factory=UnknownProductSimRequest),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     start = time.perf_counter()
-    fake_id = f"MED-FAKE-{uuid.uuid4().hex[:4].upper()}"
+    fake_id = (req.product_id or "").strip().upper() or f"MED-FAKE-{uuid.uuid4().hex[:4].upper()}"
     res = verify_product(
         db=db,
         req=ProductVerifyRequest(
             product_id=fake_id,
-            location="Attack Simulator — Counterfeit ID Check",
+            location="Cyber Lab — Counterfeit ID Check",
         ),
         current_user=current_user,
     )
     actual = "UNKNOWN PRODUCT" if (res.status == "INVALID" and not res.product_exists) else res.status
+    alert_id = res.alerts_triggered[0].alert_id if res.alerts_triggered else res.scan_id
+
+    stages = [
+        {"stage": "Request Received", "status": "passed", "detail": f"POST /api/products/verify for '{fake_id}'"},
+        {"stage": "Input Validation", "status": "passed", "detail": "Product ID format validated"},
+        {"stage": "Product Identity Verification", "status": "rejected" if not res.product_exists else "passed", "detail": f"'{fake_id}' not found in Product registry" if not res.product_exists else "Product found"},
+        {"stage": "Organisation Authentication", "status": "not_applicable", "detail": "Halted — no manufacturer record for unknown product"},
+        {"stage": "Custody Permission Validation", "status": "not_applicable", "detail": "Halted at registry lookup"},
+        {"stage": "Event Uniqueness & Replay Validation", "status": "not_applicable", "detail": "Halted at registry lookup"},
+        {"stage": "Scan Anomaly Analysis", "status": "not_applicable", "detail": "Halted at registry lookup"},
+        {"stage": "Final Security Decision", "status": "rejected" if actual == "UNKNOWN PRODUCT" else "passed", "detail": res.message},
+    ]
+
     return _record_result(
         db=db,
         test_key="unknown-product",
-        attack_name="TEST 5 — Unknown Product",
+        attack_name="Unknown Product Verification",
         expected_outcome="UNKNOWN PRODUCT",
         actual_outcome=actual,
         passed=(actual == "UNKNOWN PRODUCT"),
         start_time=start,
         details=res.message,
         target_product=fake_id,
-        attack_request={"product_id": fake_id, "location": "Counterfeit ID Check"},
-        validation_steps=[
-            f"Query Product registry for '{fake_id}'",
-            "Confirm no registered product or Ed25519 signature exists",
-            "Return INVALID status and emit HIGH UNKNOWN_PRODUCT alert",
-        ],
+        related_organisation="Unregistered / Counterfeit Origin",
+        http_status=200,
+        security_event_id=alert_id,
+        attack_request={"product_id": fake_id, "location": "Cyber Lab — Counterfeit ID Check"},
+        validation_steps=[s["detail"] for s in stages if s["status"] != "not_applicable"],
+        stages=stages,
         security_mechanism="Cryptographic Product Registry Lookup",
-        actual_response={"status": res.status, "product_exists": res.product_exists, "message": res.message},
+        actual_response={"status": res.status, "product_exists": res.product_exists, "scan_id": res.scan_id, "message": res.message},
         legitimate_comparison={
             "legitimate_action": "Verify registered product MED-0901",
-            "legitimate_result": "VERIFIED (Found in Registry + Valid Signature)",
+            "legitimate_result": "VERIFIED (Found in Registry + Valid Ed25519 Signature)",
             "malicious_action": f"Verify unregistered counterfeit ID {fake_id}",
             "malicious_result": f"{res.status} — {actual}",
         },

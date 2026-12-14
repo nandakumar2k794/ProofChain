@@ -153,8 +153,11 @@ export const api = {
 
   getDashboardActivity: () => request<import('../types').DashboardActivity[]>('/dashboard/activity'),
 
-  runSimulatorTest: (testKey: string) =>
-    request<import('../types').SimulatorResult>(`/simulator/${testKey}`, { method: 'POST' }),
+  runSimulatorTest: (testKey: string, payload?: Record<string, unknown>) =>
+    request<import('../types').SimulatorResult>(`/simulator/${testKey}`, {
+      method: 'POST',
+      body: payload ? JSON.stringify(payload) : undefined,
+    }),
 
   getSimulatorResults: () => request<import('../types').SimulatorResult[]>('/simulator/results'),
 

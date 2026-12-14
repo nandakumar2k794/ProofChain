@@ -244,6 +244,37 @@ class AuditLogResponse(BaseModel):
     timestamp: datetime
 
 
+class TamperSignatureSimRequest(BaseModel):
+    product_id: Optional[str] = None
+    batch_number: str = "FORGED-BATCH-999"
+    expiry_date: str = "2099-12-31"
+
+
+class UnauthorisedTransferSimRequest(BaseModel):
+    product_id: Optional[str] = None
+    impostor_org_id: Optional[int] = None
+    recipient_org_id: Optional[int] = None
+
+
+class ReplayTransferSimRequest(BaseModel):
+    transfer_id: Optional[str] = None
+
+
+class DuplicateScanSimRequest(BaseModel):
+    product_id: Optional[str] = None
+    location_1: str = "Mumbai Bhiwandi Hub, Maharashtra"
+    lat_1: float = 19.0760
+    lon_1: float = 72.8777
+    location_2: str = "New Delhi Terminal, Delhi"
+    lat_2: float = 28.6139
+    lon_2: float = 77.2090
+    seconds_apart: int = 25
+
+
+class UnknownProductSimRequest(BaseModel):
+    product_id: Optional[str] = None
+
+
 class SimulatorResultResponse(BaseModel):
     run_id: str
     test_key: str
@@ -254,8 +285,12 @@ class SimulatorResultResponse(BaseModel):
     execution_time_ms: float
     details: str
     target_product: Optional[str] = None
+    related_organisation: Optional[str] = None
+    http_status: Optional[int] = None
+    security_event_id: Optional[str] = None
     attack_request_json: Optional[str] = None
     validation_steps_json: Optional[str] = None
+    stages_json: Optional[str] = None
     security_mechanism: Optional[str] = None
     actual_response_json: Optional[str] = None
     legitimate_comparison_json: Optional[str] = None

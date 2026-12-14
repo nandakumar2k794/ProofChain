@@ -15,7 +15,15 @@ from seed import seed_database
 async def lifespan(_: FastAPI):
     inspector = inspect(engine)
     existing_tables = set(inspector.get_table_names())
-    if existing_tables and ("signing_keys" not in existing_tables or "audit_logs" not in existing_tables):
+    needs_reset = False
+    if existing_tables:
+        if "signing_keys" not in existing_tables or "audit_logs" not in existing_tables:
+            needs_reset = True
+        elif "simulator_results" in existing_tables:
+            sim_cols = {c["name"] for c in inspector.get_columns("simulator_results")}
+            if "stages_json" not in sim_cols:
+                needs_reset = True
+    if needs_reset:
         Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()

@@ -6,6 +6,9 @@ const STATUS_STYLES: Record<string, string> = {
   DELIVERED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   RESOLVED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   PASSED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  'TEST PASSED': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  'ATTACK BLOCKED': 'bg-red-500/15 text-red-300 border-red-500/30',
+  'TEST FAILED': 'bg-red-500/15 text-red-300 border-red-500/30',
   ACTIVE: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   SUCCESS: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
 

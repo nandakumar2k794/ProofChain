@@ -278,3 +278,37 @@ def test_key_rotation_revocation_and_audit_logs(client: TestClient):
 
     # Reset demo data cleanly
     assert client.post("/api/simulator/reset", headers=auth_headers(admin_tok)).status_code == 200
+
+
+def test_parametric_cyber_lab_simulator(client: TestClient):
+    admin_tok = login_as(client, "admin@proofchain.demo")
+
+    # Parametric tamper signature
+    r1 = client.post(
+        "/api/simulator/tamper-signature",
+        json={"product_id": "MED-0905", "batch_number": "FORGED-IN-777", "expiry_date": "2035-01-01"},
+        headers=auth_headers(admin_tok),
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["target_product"] == "MED-0905"
+    assert d1["actual_outcome"] == "INVALID SIGNATURE"
+    assert d1["passed"] is True
+    assert d1["security_event_id"] is not None
+    stages1 = json.loads(d1["stages_json"])
+    assert any(s["stage"] == "Product Identity Verification" and s["status"] == "rejected" for s in stages1)
+
+    # Parametric unknown product
+    r2 = client.post(
+        "/api/simulator/unknown-product",
+        json={"product_id": "MED-FAKE-LAB-01"},
+        headers=auth_headers(admin_tok),
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["target_product"] == "MED-FAKE-LAB-01"
+    assert d2["actual_outcome"] == "UNKNOWN PRODUCT"
+    assert d2["passed"] is True
+
+    # Reset demo data cleanly
+    assert client.post("/api/simulator/reset", headers=auth_headers(admin_tok)).status_code == 200

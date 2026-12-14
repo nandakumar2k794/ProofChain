@@ -167,6 +167,12 @@ export interface AuditLog {
   timestamp: string;
 }
 
+export interface SimulatorStage {
+  stage: string;
+  status: 'passed' | 'rejected' | 'not_applicable';
+  detail: string;
+}
+
 export interface SimulatorResult {
   run_id: string;
   test_key: string;
@@ -177,8 +183,12 @@ export interface SimulatorResult {
   execution_time_ms: number;
   details: string;
   target_product?: string | null;
+  related_organisation?: string | null;
+  http_status?: number | null;
+  security_event_id?: string | null;
   attack_request_json?: string | null;
   validation_steps_json?: string | null;
+  stages_json?: string | null;
   security_mechanism?: string | null;
   actual_response_json?: string | null;
   legitimate_comparison_json?: string | null;
