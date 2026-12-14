@@ -1,4 +1,11 @@
-const API_BASE = '/api';
+function resolveApiBase(): string {
+  const envUrl = import.meta.env.VITE_API_URL as string | undefined;
+  if (!envUrl || !envUrl.trim()) return '/api';
+  const cleaned = envUrl.trim().replace(/\/+$/, '');
+  return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`;
+}
+
+const API_BASE = resolveApiBase();
 
 export function getToken(): string | null {
   return localStorage.getItem('proofchain_token');

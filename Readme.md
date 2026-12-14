@@ -125,3 +125,36 @@ All demonstration accounts share the password: **`ProofChain@2026`**
 - **Local Key Storage:** Manufacturer Ed25519 private keys are stored in the local SQLite database for hackathon demonstration purposes; a production deployment should use an HSM or KMS.
 - **Simulated Coordinates:** Scan locations and coordinates can be manually entered or simulated in the demo; browser-reported coordinates do not cryptographically prove physical presence.
 - **SQLite Concurrency:** SQLite is used for rapid local setup; switch `DATABASE_URL` to a PostgreSQL connection string for multi-writer production workloads.
+
+---
+
+## Cloud Deployment (Vercel + Render + Free PostgreSQL)
+
+### 1. Free PostgreSQL Database (Neon / Supabase / Render Postgres)
+1. Create a free PostgreSQL database on **Neon** (`neon.tech`), **Supabase** (`supabase.com`), or **Render PostgreSQL**.
+2. Copy the connection string (e.g. `postgresql://user:password@host/dbname?sslmode=require`).
+   - `backend/app/config.py` automatically normalizes `postgres://` and `postgresql://` URLs to `postgresql+psycopg://` for SQLAlchemy.
+   - Tables and India-specific demonstration data are seeded automatically on first startup.
+
+### 2. Backend on Render
+1. Push this repository to GitHub and create a **New Web Service** (or **Blueprint** using `render.yaml`) on **Render**.
+2. Settings (if configuring manually):
+   - **Root Directory:** `backend`
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path:** `/api/health`
+3. Environment Variables:
+   - `DATABASE_URL` = your Neon/Supabase/Render PostgreSQL connection string
+   - `JWT_SECRET_KEY` = strong random secret
+   - `CORS_ORIGINS` = `https://your-vercel-app.vercel.app`
+
+### 3. Frontend on Vercel
+1. Import the GitHub repository into **Vercel**.
+2. Settings:
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. Environment Variable:
+   - `VITE_API_URL` = `https://your-render-backend.onrender.com`
+4. `frontend/vercel.json` is already configured with SPA rewrites so all client routes (`/products/MED-0901`, `/simulator`, `/demo`) work on direct page refresh.
