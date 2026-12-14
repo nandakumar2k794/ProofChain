@@ -2,6 +2,8 @@
 
 **HACKZ 2026** Hackathon Project — *Supply Chain, Logistics and Product Authenticity Security*
 
+**Live Application:** https://proof-chain-tan.vercel.app
+
 PROOFCHAIN is a security-focused supply-chain verification platform that independently validates:
 1. **Product Identity Integrity** (Ed25519 digital signatures over canonical JSON payloads).
 2. **Supply-Chain Transaction Integrity** (RBAC-enforced state machine, replay protection, and SHA-256 hash-linked custody events).
@@ -146,7 +148,7 @@ All demonstration accounts share the password: **`ProofChain@2026`**
 3. Environment Variables:
    - `DATABASE_URL` = your Neon/Supabase/Render PostgreSQL connection string
    - `JWT_SECRET_KEY` = strong random secret
-   - `CORS_ORIGINS` = `https://your-vercel-app.vercel.app`
+   - `CORS_ORIGINS` = `https://proof-chain-tan.vercel.app`
 
 ### 3. Frontend on Vercel
 1. Import the GitHub repository into **Vercel**.
